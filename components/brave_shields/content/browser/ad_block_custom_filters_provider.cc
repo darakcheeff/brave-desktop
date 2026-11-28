@@ -43,6 +43,15 @@ AdBlockCustomFiltersProvider::AdBlockCustomFiltersProvider(
     PrefService* local_state,
     AdBlockFiltersProviderManager* manager)
     : AdBlockFiltersProvider(false, manager), local_state_(local_state) {
+  if (local_state_ &&
+      local_state_->FindPreference(prefs::kAdBlockCustomFilters)) {
+    pref_change_registrar_.Init(local_state_);
+    pref_change_registrar_.Add(
+        prefs::kAdBlockCustomFilters,
+        base::BindRepeating(
+            &AdBlockCustomFiltersProvider::OnCustomFiltersPrefChanged,
+            base::Unretained(this)));
+  }
   NotifyObservers(engine_is_default_);
 }
 
@@ -101,11 +110,20 @@ bool AdBlockCustomFiltersProvider::UpdateCustomFilters(
   if (!local_state_) {
     return false;
   }
+  is_updating_locally_ = true;
   local_state_->SetString(prefs::kAdBlockCustomFilters, custom_filters);
+  is_updating_locally_ = false;
 
   NotifyObservers(engine_is_default_);
 
   return true;
+}
+
+void AdBlockCustomFiltersProvider::OnCustomFiltersPrefChanged() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!is_updating_locally_) {
+    NotifyObservers(engine_is_default_);
+  }
 }
 
 bool AdBlockCustomFiltersProvider::UpdateCustomFiltersFromSettings(

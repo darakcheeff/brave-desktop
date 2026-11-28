@@ -69,6 +69,10 @@ export class SettingsBraveSyncConfigureElement extends SettingsBraveSyncConfigur
         type: Boolean,
         value: false
       },
+      syncShieldsEnabled_: {
+        type: Boolean,
+        value: true
+      },
     };
   }
 
@@ -77,6 +81,7 @@ export class SettingsBraveSyncConfigureElement extends SettingsBraveSyncConfigur
   private declare deviceList_: BraveDeviceInfo[];
   private declare syncCodeDialogType_: string | null;
   private declare syncDoingDeleteAccount_: Boolean | false;
+  private declare syncShieldsEnabled_: boolean;
 
   browserProxy_: BraveSyncBrowserProxy = BraveSyncBrowserProxy.getInstance();
 
@@ -86,6 +91,21 @@ export class SettingsBraveSyncConfigureElement extends SettingsBraveSyncConfigur
     this.addWebUiListener(
       'device-info-changed', this.handleDeviceInfo_.bind(this))
     this.handleDeviceInfo_(deviceList)
+    if (chrome?.settingsPrivate?.getPref) {
+      chrome.settingsPrivate.getPref('brave.sync.shields_enabled', (pref) => {
+        if (pref) {
+          this.syncShieldsEnabled_ = Boolean(pref.value)
+        }
+      })
+    }
+  }
+
+  onSyncShieldsToggled_(e: CustomEvent<boolean>) {
+    const enabled = Boolean(e.detail)
+    this.syncShieldsEnabled_ = enabled
+    if (chrome?.settingsPrivate?.setPref) {
+      chrome.settingsPrivate.setPref('brave.sync.shields_enabled', enabled)
+    }
   }
 
   handleDeviceInfo_(deviceList: BraveDeviceInfo[]) {

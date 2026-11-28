@@ -53,6 +53,11 @@ inline constexpr char kShredBrowsingHistoryEnabled[] =
     "brave.shields.shred_browsing_history";
 inline constexpr char kShieldsSyncPayload[] = "brave.sync.shields_payload";
 inline constexpr char kShieldsSyncEnabled[] = "brave.sync.shields_enabled";
+inline constexpr char kShieldsSyncDeviceId[] = "brave.sync.shields_device_id";
+inline constexpr char kShieldsSyncSubscriptionsMeta[] =
+    "brave.sync.shields_subscriptions_meta";
+inline constexpr char kShieldsSyncSiteSettings[] =
+    "brave.sync.shields_site_settings";
 
 }  // namespace prefs
 }  // namespace brave_shields

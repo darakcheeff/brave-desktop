@@ -143,6 +143,16 @@
   <p>$i18n{braveSyncSettingsSubtitle}</p>
   <settings-sync-controls sync-status="[[syncStatus]]">
   </settings-sync-controls>
+  <div class="cr-row" id="sync-shields-row">
+    <div class="flex cr-padded-text">
+      <div class="label">$i18n{braveSyncShieldsRulesAndFilters}</div>
+    </div>
+    <cr-toggle id="syncShieldsToggle"
+        checked="[[syncShieldsEnabled_]]"
+        on-change="onSyncShieldsToggled_"
+        aria-label="$i18n{braveSyncShieldsRulesAndFilters}">
+    </cr-toggle>
+  </div>
 </section>
 
 <div class="chain-actions" >

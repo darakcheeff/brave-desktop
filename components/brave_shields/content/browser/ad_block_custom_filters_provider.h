@@ -15,6 +15,7 @@
 #include "brave/components/brave_shields/core/browser/ad_block_filters_provider.h"
 #include "brave/components/brave_shields/core/browser/ad_block_filters_provider_manager.h"
 #include "brave/components/brave_shields/core/common/adblock/rs/src/lib.rs.h"
+#include "components/prefs/pref_change_registrar.h"
 #include "third_party/rust/cxx/v1/cxx.h"
 
 using brave_component_updater::DATFileDataBuffer;
@@ -55,8 +56,11 @@ class AdBlockCustomFiltersProvider : public AdBlockFiltersProvider {
 
  private:
   void AppendCustomFilter(std::string_view filter);
+  void OnCustomFiltersPrefChanged();
 
   const raw_ptr<PrefService> local_state_;
+  PrefChangeRegistrar pref_change_registrar_;
+  bool is_updating_locally_ = false;
 
   SEQUENCE_CHECKER(sequence_checker_);
 };

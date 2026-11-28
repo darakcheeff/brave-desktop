@@ -5,28 +5,81 @@
 
 #include "brave/components/brave_shields/content/browser/shields_sync_bridge.h"
 
+#include <map>
 #include <set>
-#include <sstream>
 #include <utility>
 #include <vector>
 
-#include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/time/time.h"
+#include "base/uuid.h"
 #include "base/values.h"
 #include "brave/components/brave_shields/core/common/pref_names.h"
 #include "components/pref_registry/pref_registry_syncable.h"
+#include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
+#include "components/prefs/scoped_user_pref_update.h"
 
 namespace brave_shields {
 
+namespace {
+
+double NowMs() {
+  return static_cast<double>(base::Time::Now().InMillisecondsSinceUnixEpoch());
+}
+
+double GetUpdatedAt(const base::DictValue& dict) {
+  return dict.FindDouble("updated_at").value_or(0.0);
+}
+
+base::ListValue MergeListByKeyLWW(const base::ListValue& local_list,
+                                  const base::ListValue& remote_list,
+                                  std::string_view key_name) {
+  std::map<std::string, base::DictValue> merged_by_key;
+  std::vector<std::string> key_order;
+
+  auto absorb = [&](const base::ListValue& list) {
+    for (const auto& item : list) {
+      const base::DictValue* dict = item.GetIfDict();
+      if (!dict) {
+        continue;
+      }
+      const std::string* key = dict->FindString(key_name);
+      if (!key || key->empty()) {
+        continue;
+      }
+      auto it = merged_by_key.find(*key);
+      if (it == merged_by_key.end()) {
+        key_order.push_back(*key);
+        merged_by_key.emplace(*key, dict->Clone());
+      } else if (GetUpdatedAt(*dict) > GetUpdatedAt(it->second)) {
+        it->second = dict->Clone();
+      }
+    }
+  };
+
+  absorb(local_list);
+  absorb(remote_list);
+
+  base::ListValue result;
+  for (const auto& key : key_order) {
+    result.Append(std::move(merged_by_key.at(key)));
+  }
+  return result;
+}
+
+}  // namespace
+
 ShieldsSyncBridge::ShieldsSyncBridge(PrefService* profile_prefs,
-                                     PrefService* local_state)
-    : profile_prefs_(profile_prefs), local_state_(local_state) {
+                                     PrefService* local_state,
+                                     base::RepeatingClosure on_filters_updated)
+    : profile_prefs_(profile_prefs),
+      local_state_(local_state),
+      on_filters_updated_(std::move(on_filters_updated)) {
   if (!profile_prefs_ || !local_state_) {
     return;
   }
@@ -36,21 +89,33 @@ ShieldsSyncBridge::ShieldsSyncBridge(PrefService* profile_prefs,
       prefs::kShieldsSyncPayload,
       base::BindRepeating(&ShieldsSyncBridge::OnRemotePayloadChanged,
                           weak_factory_.GetWeakPtr()));
-
-  local_pref_change_registrar_.Init(local_state_);
-  local_pref_change_registrar_.Add(
-      prefs::kAdBlockCustomFilters,
-      base::BindRepeating(&ShieldsSyncBridge::OnLocalFiltersChanged,
+  profile_pref_change_registrar_.Add(
+      prefs::kShieldsSyncEnabled,
+      base::BindRepeating(&ShieldsSyncBridge::OnRemotePayloadChanged,
                           weak_factory_.GetWeakPtr()));
 
-  // Perform initial reconciliation if remote payload already exists
+  local_pref_change_registrar_.Init(local_state_);
+  if (local_state_->FindPreference(prefs::kAdBlockCustomFilters)) {
+    local_pref_change_registrar_.Add(
+        prefs::kAdBlockCustomFilters,
+        base::BindRepeating(&ShieldsSyncBridge::OnLocalStateChanged,
+                            weak_factory_.GetWeakPtr()));
+  }
+  if (local_state_->FindPreference(prefs::kAdBlockListSubscriptions)) {
+    local_pref_change_registrar_.Add(
+        prefs::kAdBlockListSubscriptions,
+        base::BindRepeating(&ShieldsSyncBridge::OnLocalStateChanged,
+                            weak_factory_.GetWeakPtr()));
+  }
+
+  // Perform initial reconciliation if sync is enabled.
   if (profile_prefs_->GetBoolean(prefs::kShieldsSyncEnabled)) {
     const std::string& remote_payload =
         profile_prefs_->GetString(prefs::kShieldsSyncPayload);
     if (!remote_payload.empty()) {
       OnRemotePayloadChanged();
     } else {
-      OnLocalFiltersChanged();
+      OnLocalStateChanged();
     }
   }
 }
@@ -61,13 +126,18 @@ ShieldsSyncBridge::~ShieldsSyncBridge() = default;
 void ShieldsSyncBridge::RegisterProfilePrefs(
     user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterStringPref(
-      prefs::kShieldsSyncPayload,
-      std::string(),
+      prefs::kShieldsSyncPayload, std::string(),
       user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
   registry->RegisterBooleanPref(
-      prefs::kShieldsSyncEnabled,
-      true,
+      prefs::kShieldsSyncEnabled, true,
       user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
+  registry->RegisterDictionaryPref(prefs::kShieldsSyncSubscriptionsMeta);
+  registry->RegisterListPref(prefs::kShieldsSyncSiteSettings);
+}
+
+// static
+void ShieldsSyncBridge::RegisterLocalStatePrefs(PrefRegistrySimple* registry) {
+  registry->RegisterStringPref(prefs::kShieldsSyncDeviceId, std::string());
 }
 
 // static
@@ -103,7 +173,148 @@ std::string ShieldsSyncBridge::MergeRules(std::string_view local_rules,
   return base::JoinString(merged_lines, "\n");
 }
 
-void ShieldsSyncBridge::OnLocalFiltersChanged() {
+// static
+base::ListValue ShieldsSyncBridge::MergeSubscriptions(
+    const base::ListValue& local_subs,
+    const base::ListValue& remote_subs) {
+  return MergeListByKeyLWW(local_subs, remote_subs, "url");
+}
+
+// static
+base::ListValue ShieldsSyncBridge::MergeSiteSettings(
+    const base::ListValue& local_sites,
+    const base::ListValue& remote_sites) {
+  return MergeListByKeyLWW(local_sites, remote_sites, "host");
+}
+
+std::string ShieldsSyncBridge::GetOrCreateDeviceId() {
+  if (!cached_device_id_.empty()) {
+    return cached_device_id_;
+  }
+  if (local_state_ && local_state_->FindPreference(prefs::kShieldsSyncDeviceId)) {
+    std::string stored = local_state_->GetString(prefs::kShieldsSyncDeviceId);
+    if (!stored.empty()) {
+      cached_device_id_ = std::move(stored);
+      return cached_device_id_;
+    }
+    cached_device_id_ = base::Uuid::GenerateRandomV4().AsLowercaseString();
+    local_state_->SetString(prefs::kShieldsSyncDeviceId, cached_device_id_);
+    return cached_device_id_;
+  }
+  cached_device_id_ = base::Uuid::GenerateRandomV4().AsLowercaseString();
+  return cached_device_id_;
+}
+
+base::ListValue ShieldsSyncBridge::BuildSubscriptionsPayload() const {
+  base::ListValue subs_list;
+  if (!local_state_ ||
+      !local_state_->FindPreference(prefs::kAdBlockListSubscriptions)) {
+    return subs_list;
+  }
+
+  const base::DictValue& subs_dict =
+      local_state_->GetDict(prefs::kAdBlockListSubscriptions);
+  const base::DictValue* meta_dict =
+      profile_prefs_->FindPreference(prefs::kShieldsSyncSubscriptionsMeta)
+          ? &profile_prefs_->GetDict(prefs::kShieldsSyncSubscriptionsMeta)
+          : nullptr;
+
+  const double fallback_ts = NowMs();
+  for (const auto [url, val] : subs_dict) {
+    const base::DictValue* sub = val.GetIfDict();
+    if (!sub) {
+      continue;
+    }
+    base::DictValue entry;
+    entry.Set("url", url);
+    entry.Set("enabled", sub->FindBool("enabled").value_or(true));
+    if (const std::string* title = sub->FindString("title")) {
+      entry.Set("title", *title);
+    }
+    double updated_at = fallback_ts;
+    if (meta_dict) {
+      if (std::optional<double> stored_ts = meta_dict->FindDouble(url)) {
+        updated_at = *stored_ts;
+      }
+    }
+    entry.Set("updated_at", updated_at);
+    subs_list.Append(std::move(entry));
+  }
+  return subs_list;
+}
+
+void ShieldsSyncBridge::ApplySubscriptionsToLocalState(
+    const base::ListValue& merged_subs) {
+  if (!local_state_ ||
+      !local_state_->FindPreference(prefs::kAdBlockListSubscriptions)) {
+    return;
+  }
+
+  ScopedDictPrefUpdate subs_update(local_state_,
+                                   prefs::kAdBlockListSubscriptions);
+  base::DictValue& local_subs = subs_update.Get();
+
+  ScopedDictPrefUpdate meta_update(profile_prefs_,
+                                   prefs::kShieldsSyncSubscriptionsMeta);
+  base::DictValue& meta_dict = meta_update.Get();
+
+  for (const auto& item : merged_subs) {
+    const base::DictValue* entry = item.GetIfDict();
+    if (!entry) {
+      continue;
+    }
+    const std::string* url = entry->FindString("url");
+    if (!url || url->empty()) {
+      continue;
+    }
+    bool enabled = entry->FindBool("enabled").value_or(true);
+    const std::string* title = entry->FindString("title");
+    double updated_at = GetUpdatedAt(*entry);
+
+    base::DictValue* existing = local_subs.FindDict(*url);
+    if (existing) {
+      existing->Set("enabled", enabled);
+      if (title) {
+        existing->Set("title", *title);
+      }
+    } else {
+      base::DictValue created;
+      created.Set("enabled", enabled);
+      if (title) {
+        created.Set("title", *title);
+      }
+      local_subs.Set(*url, std::move(created));
+    }
+    meta_dict.Set(*url, updated_at);
+  }
+}
+
+void ShieldsSyncBridge::SetSiteSetting(std::string_view host,
+                                       bool shields_enabled,
+                                       std::string_view fingerprinting_mode,
+                                       bool script_blocking) {
+  if (!profile_prefs_ || host.empty()) {
+    return;
+  }
+  base::DictValue entry;
+  entry.Set("host", host);
+  entry.Set("shields_enabled", shields_enabled);
+  entry.Set("fingerprinting_mode", fingerprinting_mode);
+  entry.Set("script_blocking", script_blocking);
+  entry.Set("updated_at", NowMs());
+
+  base::ListValue single;
+  single.Append(std::move(entry));
+
+  const base::ListValue& current =
+      profile_prefs_->GetList(prefs::kShieldsSyncSiteSettings);
+  base::ListValue merged = MergeSiteSettings(current, single);
+  profile_prefs_->SetList(prefs::kShieldsSyncSiteSettings, std::move(merged));
+
+  OnLocalStateChanged();
+}
+
+void ShieldsSyncBridge::OnLocalStateChanged() {
   if (is_syncing_ || !profile_prefs_ || !local_state_) {
     return;
   }
@@ -112,20 +323,30 @@ void ShieldsSyncBridge::OnLocalFiltersChanged() {
     return;
   }
 
+  const double now = NowMs();
   std::string current_rules =
-      local_state_->GetString(prefs::kAdBlockCustomFilters);
+      local_state_->FindPreference(prefs::kAdBlockCustomFilters)
+          ? local_state_->GetString(prefs::kAdBlockCustomFilters)
+          : std::string();
 
   base::DictValue root;
   root.Set("version", 1);
-  root.Set("timestamp", static_cast<double>(
-                            base::Time::Now().InMillisecondsSinceUnixEpoch()));
+  root.Set("timestamp", now);
+  root.Set("device_id", GetOrCreateDeviceId());
 
   base::DictValue custom_filters;
   custom_filters.Set("rules", current_rules);
-  custom_filters.Set("updated_at",
-                     static_cast<double>(
-                         base::Time::Now().InMillisecondsSinceUnixEpoch()));
+  custom_filters.Set("updated_at", now);
   root.Set("custom_filters", std::move(custom_filters));
+
+  root.Set("filter_subscriptions", BuildSubscriptionsPayload());
+
+  if (profile_prefs_->FindPreference(prefs::kShieldsSyncSiteSettings)) {
+    root.Set("site_settings",
+             profile_prefs_->GetList(prefs::kShieldsSyncSiteSettings).Clone());
+  } else {
+    root.Set("site_settings", base::ListValue());
+  }
 
   std::string json_str;
   if (!base::JSONWriter::Write(root, &json_str)) {
@@ -158,24 +379,54 @@ void ShieldsSyncBridge::OnRemotePayloadChanged() {
     return;
   }
 
-  const base::DictValue* custom_filters = parsed->FindDict("custom_filters");
-  if (!custom_filters) {
-    return;
+  // Ignore echo from the same device.
+  if (const std::string* remote_device = parsed->FindString("device_id")) {
+    if (!remote_device->empty() && *remote_device == GetOrCreateDeviceId()) {
+      return;
+    }
   }
 
-  const std::string* remote_rules = custom_filters->FindString("rules");
-  if (!remote_rules) {
-    return;
+  is_syncing_ = true;
+  bool filters_updated = false;
+
+  if (const base::DictValue* custom_filters =
+          parsed->FindDict("custom_filters")) {
+    if (const std::string* remote_rules = custom_filters->FindString("rules")) {
+      if (local_state_->FindPreference(prefs::kAdBlockCustomFilters)) {
+        std::string local_rules =
+            local_state_->GetString(prefs::kAdBlockCustomFilters);
+        std::string merged = MergeRules(local_rules, *remote_rules);
+        if (merged != local_rules) {
+          local_state_->SetString(prefs::kAdBlockCustomFilters, merged);
+          filters_updated = true;
+        }
+      }
+    }
   }
 
-  std::string local_rules =
-      local_state_->GetString(prefs::kAdBlockCustomFilters);
-  std::string merged = MergeRules(local_rules, *remote_rules);
+  if (const base::ListValue* remote_subs =
+          parsed->FindList("filter_subscriptions")) {
+    base::ListValue local_subs = BuildSubscriptionsPayload();
+    base::ListValue merged_subs = MergeSubscriptions(local_subs, *remote_subs);
+    ApplySubscriptionsToLocalState(merged_subs);
+    filters_updated = true;
+  }
 
-  if (merged != local_rules) {
-    is_syncing_ = true;
-    local_state_->SetString(prefs::kAdBlockCustomFilters, merged);
-    is_syncing_ = false;
+  if (const base::ListValue* remote_sites = parsed->FindList("site_settings")) {
+    if (profile_prefs_->FindPreference(prefs::kShieldsSyncSiteSettings)) {
+      const base::ListValue& local_sites =
+          profile_prefs_->GetList(prefs::kShieldsSyncSiteSettings);
+      base::ListValue merged_sites =
+          MergeSiteSettings(local_sites, *remote_sites);
+      profile_prefs_->SetList(prefs::kShieldsSyncSiteSettings,
+                              std::move(merged_sites));
+    }
+  }
+
+  is_syncing_ = false;
+
+  if (filters_updated && on_filters_updated_) {
+    on_filters_updated_.Run();
   }
 }
 

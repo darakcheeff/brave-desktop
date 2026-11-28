@@ -416,6 +416,8 @@ const PrefsUtil::TypedPrefMap& BravePrefsUtil::GetAllowlistedKeys() {
       settings_api::PrefType::kBoolean;
   (*s_brave_allowlist)[extensions::features::kBravePinnedExtensionsList] =
       settings_api::PrefType::kList;
+  (*s_brave_allowlist)[brave_shields::prefs::kShieldsSyncEnabled] =
+      settings_api::PrefType::kBoolean;
   (*s_brave_allowlist)[brave_tabs::kSharedPinnedTab] =
       settings_api::PrefType::kBoolean;
   (*s_brave_allowlist)[brave_tabs::kTreeTabsEnabled] =
