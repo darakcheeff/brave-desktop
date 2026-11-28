@@ -13,7 +13,7 @@ source_set("mcp") {
   deps = [
     "//base",
     "//net",
-    "//net/server:http_server",
+    "//net:http_server",
     "//net/traffic_annotation",
   ]
 
