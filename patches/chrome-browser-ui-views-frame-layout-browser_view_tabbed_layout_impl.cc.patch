@@ -1,0 +1,31 @@
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index b1ea4a69f42333b238abbf67b0278467ea41bb28..9b88e2629bcfdd560b25b6973d5df75ce2dd1617 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -837,7 +837,7 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+   }
+ 
+   BrowserLayoutParams params = layout_data_->revised_params;
+-  bool needs_exclusion = true;
++  bool needs_exclusion = !delegate().ShouldShowVerticalTabs();
+   const HorizontalLayout& horizontal_layout = layout_data_->horizontal_layout;
+ 
+   const int target_organizer_width =
+@@ -978,7 +978,7 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+         clip_content_for_animation =
+             vertical_tab_strip_animation.is_expanding_or_collapsing();
+         unclipped_contents_region.Inset(
+-            gfx::Insets::TLBR(0, tabs::kVerticalTabStripCollapsedWidth, 0, 0));
++            gfx::Insets::TLBR(0, views().vertical_tab_strip_region_view->GetCollapsedWidth(), 0, 0));
+       } else {
+         unclipped_contents_region.Inset(gfx::Insets::TLBR(
+             0, horizontal_layout.vertical_tab_strip_width, 0, 0));
+@@ -986,7 +986,7 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+     }
+     layout.AddChild(views().vertical_tab_strip_region_view,
+                     vertical_tab_strip_bounds,
+-                    layout_data_->tab_strip_type == TabStripType::kVertical);
++                    layout_data_->tab_strip_type == TabStripType::kVertical && !vertical_tab_strip_bounds.IsEmpty());;
+   }
+ 
+   if (IsParentedTo(views().vertical_tab_strip_background_blur_backdrop,

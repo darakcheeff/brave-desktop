@@ -1,0 +1,16 @@
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/suggestions/tile/TileRenderer.java b/chrome/android/java/src/org/chromium/chrome/browser/suggestions/tile/TileRenderer.java
+index 57326eff8e354d569434406b4d1058c9b0674856..503b65d4452d1cfe085bd4ee1c4c5330474fdaee 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/suggestions/tile/TileRenderer.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/suggestions/tile/TileRenderer.java
+@@ -374,6 +374,11 @@ public class TileRenderer {
+         tileView.setOnKeyListener(
+                 (View view, int keyCode, KeyEvent event) ->
+                         TileUtils.isCustomTileSwapKeyCombo(keyCode, event));
++        tileView.setOnLongClickListener(
++                (View v) -> {
++                    org.chromium.chrome.browser.ntp.BraveNtpWidgetMenu.show(v);
++                    return true;
++                });
+         return tileView;
+     }
+ 
