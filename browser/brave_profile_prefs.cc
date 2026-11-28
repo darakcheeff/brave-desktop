@@ -31,6 +31,7 @@
 #include "brave/components/brave_search/common/brave_search_utils.h"
 #include "brave/components/brave_search_conversion/utils.h"
 #include "brave/components/brave_shields/content/browser/ad_block_pref_service.h"
+#include "brave/components/brave_shields/content/browser/shields_sync_bridge.h"
 #include "brave/components/brave_shields/core/browser/brave_shields_p3a.h"
 #include "brave/components/brave_shields/core/browser/brave_shields_settings_service.h"
 #include "brave/components/brave_shields/core/common/pref_names.h"
@@ -71,7 +72,9 @@
 #include "components/gcm_driver/gcm_buildflags.h"
 #include "components/history/core/common/pref_names.h"
 #include "components/omnibox/browser/omnibox_prefs.h"
+#include "components/autofill/core/common/autofill_prefs.h"
 #include "components/password_manager/core/common/password_manager_pref_names.h"
+#include "components/payments/core/payment_prefs.h"
 #include "components/policy/core/common/policy_pref_names.h"
 #include "components/pref_registry/pref_registry_syncable.h"
 #include "components/prefs/pref_registry_simple.h"
@@ -83,6 +86,10 @@
 #include "components/sync/base/pref_names.h"
 #include "extensions/buildflags/buildflags.h"
 #include "third_party/widevine/cdm/buildflags.h"
+
+#if BUILDFLAG(ENABLE_EXTENSIONS) || BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+#include "brave/browser/extensions/updater/features.h"
+#endif
 
 #if BUILDFLAG(ENABLE_BRAVE_NEWS)
 #include "brave/components/brave_news/browser/brave_news_controller.h"
@@ -260,10 +267,21 @@ void OverrideDefaultPrefValues(user_prefs::PrefRegistrySyncable* registry) {
       password_manager::prefs::kPasswordsPrefWithNewLabelUsed,
       base::Value(true));
 
-  // Password leak detection should be disabled
+  // Password leak detection and auto-save should be disabled by default
   registry->SetDefaultPrefValue(
       password_manager::prefs::kPasswordLeakDetectionEnabled,
       base::Value(false));
+  registry->SetDefaultPrefValue(
+      password_manager::prefs::kCredentialsEnableService, base::Value(false));
+  registry->SetDefaultPrefValue(
+      password_manager::prefs::kCredentialsEnableAutosignin,
+      base::Value(false));
+  registry->SetDefaultPrefValue(autofill::prefs::kAutofillProfileEnabled,
+                                base::Value(false));
+  registry->SetDefaultPrefValue(autofill::prefs::kAutofillCreditCardEnabled,
+                                base::Value(false));
+  registry->SetDefaultPrefValue(payments::kCanMakePaymentEnabled,
+                                base::Value(false));
   registry->SetDefaultPrefValue(syncer::prefs::internal::kSyncPayments,
                                 base::Value(false));
 
@@ -598,6 +616,11 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterBooleanPref(kEnableMediaRouterOnRestart, true);
 
   brave_shields::BraveShieldsSettingsService::RegisterProfilePrefs(registry);
+  brave_shields::ShieldsSyncBridge::RegisterProfilePrefs(registry);
+
+#if BUILDFLAG(ENABLE_EXTENSIONS) || BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+  extensions::features::RegisterProfilePrefs(registry);
+#endif
 
   RegisterProfilePrefsForMigration(registry);
 
