@@ -13,7 +13,6 @@ source_set("mcp") {
   deps = [
     "//base",
     "//net",
-    "//net:http_server",
     "//net/traffic_annotation",
   ]
 
@@ -29,7 +28,10 @@ source_set("mcp") {
 
     deps += [
       "//chrome/browser/profiles:profile",
-      "//chrome/browser/ui",
+      "//chrome/browser/ui:browser_tabstrip",
+      "//chrome/browser/ui/browser_window",
+      "//chrome/browser/ui/tabs:tab_strip",
+      "//chrome/browser/ui/tabs:tabs_public",
       "//chrome/common",
       "//components/keyed_service/core",
       "//components/prefs",
