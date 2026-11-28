@@ -26,14 +26,14 @@ def patch_file(path, marker, transform):
 
 
 def patch_navigator_webdriver(src_root):
-    p = os.path.join(
-        src_root,
+    candidates = [
         "third_party/blink/renderer/core/frame/navigator_automation_information.cc",
-    )
+        "third_party/blink/renderer/core/frame/navigator.cc",
+    ]
     marker = "/* BRAVE_STEALTH_WEBDRIVER */"
 
     def transform(content):
-        pat = r"(bool\s+NavigatorAutomationInformation::webdriver\s*\(\)\s*const\s*\{)"
+        pat = r"(bool\s+Navigator(?:AutomationInformation)?::webdriver\s*\(\)\s*const\s*\{)"
         rep = (
             r"\1\n"
             f"  {marker}\n"
@@ -42,26 +42,35 @@ def patch_navigator_webdriver(src_root):
             "  }"
         )
         out = re.sub(pat, rep, content, count=1)
-        if '#include "base/command_line.h"' not in out:
+        if out != content and '#include "base/command_line.h"' not in out:
             out = '#include "base/command_line.h"\n' + out
         return out
 
-    patch_file(p, marker, transform)
+    for rel in candidates:
+        p = os.path.join(src_root, rel)
+        if os.path.isfile(p) and patch_file(p, marker, transform):
+            break
 
 
 def patch_headless_ua(src_root):
-    p = os.path.join(src_root, "components/embedder_support/user_agent_utils.cc")
+    candidates = [
+        "components/embedder_support/user_agent_utils.cc",
+        "headless/lib/browser/headless_content_browser_client.cc",
+    ]
     marker = "/* BRAVE_STEALTH_HEADLESS_UA */"
 
     def transform(content):
         if "HeadlessChrome" not in content:
             return content
         return content.replace(
-            '"HeadlessChrome"',
-            f'/* {marker} */ "Chrome"',
+            "HeadlessChrome",
+            f"Chrome /* {marker} */",
         )
 
-    patch_file(p, marker, transform)
+    for rel in candidates:
+        p = os.path.join(src_root, rel)
+        if os.path.isfile(p):
+            patch_file(p, marker, transform)
 
 
 def patch_v8_debugger_agent(src_root):

@@ -215,7 +215,35 @@ jobs:
       - name: Compile Desktop Binary
         run: |
           OUT_DIR="$GITHUB_WORKSPACE/src/out/${{ inputs.build_type }}"
-          NINJA_BIN=$(command -v autoninja || command -v ninja)
+          NINJA_BIN="$HOME/depot_tools/ninja"
+          if [ ! -x "$NINJA_BIN" ]; then
+            NINJA_BIN=$(command -v ninja)
+          fi
+
+          # Configure Brave python environment and propagate brave.pth for cpython3
+          export PYTHONPATH="$GITHUB_WORKSPACE/src/brave/script:$GITHUB_WORKSPACE/src/tools/grit/grit/extern:$GITHUB_WORKSPACE/src/brave/vendor/requests:$GITHUB_WORKSPACE/src/build:$GITHUB_WORKSPACE/src/third_party/depot_tools:$PYTHONPATH"
+          export PATH="$HOME/depot_tools/python-bin:$HOME/depot_tools:$GITHUB_WORKSPACE/src/third_party/rust-toolchain/bin:$PATH"
+          export PYTHONUNBUFFERED=1
+          export RUSTUP_HOME="$GITHUB_WORKSPACE/src/third_party/rust-toolchain"
+          export NINJA_STATUS="[%f/%t] "
+
+          python3 -c "
+          import os
+          gw = os.environ.get('GITHUB_WORKSPACE', '')
+          pth_path = os.path.join(gw, 'src', 'brave.pth')
+          paths = [
+              os.path.join(gw, 'src', 'brave', 'script'),
+              os.path.join(gw, 'src', 'tools', 'grit', 'grit', 'extern'),
+              os.path.join(gw, 'src', 'brave', 'vendor', 'requests'),
+              os.path.join(gw, 'src', 'build'),
+              os.path.join(gw, 'src', 'third_party', 'depot_tools'),
+          ]
+          with open(pth_path, 'w') as f:
+              f.write('\n'.join(paths) + '\n')
+          "
+          touch -d "@1700000000" "$GITHUB_WORKSPACE/src/brave.pth" 2>/dev/null || true
+          find "$GITHUB_WORKSPACE/src/third_party/cpython3" -type d \( -name "site-packages" -o -name "dist-packages" \) -exec cp -p "$GITHUB_WORKSPACE/src/brave.pth" {} \; 2>/dev/null || true
+          find "$GITHUB_WORKSPACE/src/third_party/cpython3" -name "brave.pth" -exec touch -d "@1700000000" {} \; 2>/dev/null || true
 
           # Inject Brave Extensions Security module into extensions.html
           EXT_HTML="$GITHUB_WORKSPACE/src/chrome/browser/resources/extensions/extensions.html"
