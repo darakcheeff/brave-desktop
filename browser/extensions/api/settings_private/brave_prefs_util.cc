@@ -5,6 +5,7 @@
 
 #include "brave/browser/extensions/api/settings_private/brave_prefs_util.h"
 
+#include "brave/browser/extensions/updater/features.h"
 #include "brave/browser/ui/tabs/brave_tab_prefs.h"
 #include "brave/common/pref_names.h"
 #include "brave/components/ai_chat/core/common/pref_names.h"
@@ -411,6 +412,10 @@ const PrefsUtil::TypedPrefMap& BravePrefsUtil::GetAllowlistedKeys() {
 #endif  // BUILDFLAG(ENABLE_PLAYLIST)
 
 #if !BUILDFLAG(IS_ANDROID)
+  (*s_brave_allowlist)[extensions::features::kBraveExtensionAutoUpdateEnabled] =
+      settings_api::PrefType::kBoolean;
+  (*s_brave_allowlist)[extensions::features::kBravePinnedExtensionsList] =
+      settings_api::PrefType::kList;
   (*s_brave_allowlist)[brave_tabs::kSharedPinnedTab] =
       settings_api::PrefType::kBoolean;
   (*s_brave_allowlist)[brave_tabs::kTreeTabsEnabled] =

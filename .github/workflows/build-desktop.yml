@@ -197,6 +197,12 @@ jobs:
           OUT_DIR="$GITHUB_WORKSPACE/src/out/${{ inputs.build_type }}"
           NINJA_BIN=$(command -v autoninja || command -v ninja)
 
+          # Inject Brave Extensions Security module into extensions.html
+          EXT_HTML="$GITHUB_WORKSPACE/src/chrome/browser/resources/extensions/extensions.html"
+          if [ -f "$EXT_HTML" ] && ! grep -q "brave_extensions_security.js" "$EXT_HTML"; then
+            sed -i 's|</body>|<script type="module" src="brave_extensions_security.js"></script>\n</body>|' "$EXT_HTML"
+          fi
+
           # Pre-link Brave devtools-frontend overrides (*.patch.ts) before typecheck (Chromium 158)
           DT_SRC="$GITHUB_WORKSPACE/src/third_party/devtools-frontend/src"
           DT_BRAVE="$GITHUB_WORKSPACE/src/brave/third_party/devtools-frontend/src"

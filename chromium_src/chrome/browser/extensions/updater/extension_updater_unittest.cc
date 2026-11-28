@@ -67,4 +67,19 @@ TEST_F(ExtensionUpdaterTest, BraveExtensionAutoUpdateDisabledNextCheck) {
   SimulateTimerFired(&updater);
 }
 
+TEST_F(ExtensionUpdaterTest, BraveExtensionAutoUpdatePrefDisabledByDefault) {
+  EXPECT_FALSE(features::IsAutoUpdateEnabled(pref_service()));
+}
+
+TEST_F(ExtensionUpdaterTest, BraveExtensionVersionPinning) {
+  const std::string ext_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  EXPECT_FALSE(features::IsExtensionPinned(pref_service(), ext_id));
+
+  features::SetExtensionPinned(pref_service(), ext_id, true);
+  EXPECT_TRUE(features::IsExtensionPinned(pref_service(), ext_id));
+
+  features::SetExtensionPinned(pref_service(), ext_id, false);
+  EXPECT_FALSE(features::IsExtensionPinned(pref_service(), ext_id));
+}
+
 }  // namespace extensions

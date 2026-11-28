@@ -4,6 +4,7 @@
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "brave/grit/brave_generated_resources.h"
+#include "components/grit/brave_components_resources.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/buildflags.h"
 #include "chrome/common/url_constants.h"
@@ -37,6 +38,11 @@ void BraveAddExtensionsResources(content::WebUIDataSource* source,
   const std::string mv2_extensions =
       base::JoinString(extensions_mv2::kPreconfiguredManifestV2Extensions, ",");
   source->AddString("braveHostedExtensions", mv2_extensions);
+
+#if !BUILDFLAG(IS_ANDROID)
+  source->AddResourcePath("brave_extensions_security.js",
+                          IDR_BRAVE_EXTENSIONS_SECURITY_JS);
+#endif
 }
 
 }  // namespace
