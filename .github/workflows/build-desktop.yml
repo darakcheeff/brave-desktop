@@ -245,6 +245,21 @@ jobs:
           find "$GITHUB_WORKSPACE/src/third_party/cpython3" -type d \( -name "site-packages" -o -name "dist-packages" \) -exec cp -p "$GITHUB_WORKSPACE/src/brave.pth" {} \; 2>/dev/null || true
           find "$GITHUB_WORKSPACE/src/third_party/cpython3" -name "brave.pth" -exec touch -d "@1700000000" {} \; 2>/dev/null || true
 
+          # Ensure spirv-tools ggt.py resolves its own utils package ahead of PYTHONPATH utils.py
+          GGT_PY="$GITHUB_WORKSPACE/src/third_party/spirv-tools/src/utils/ggt.py"
+          if [ -f "$GGT_PY" ]; then
+            touch "$GITHUB_WORKSPACE/src/third_party/spirv-tools/src/utils/__init__.py"
+            touch -d "@1700000000" "$GITHUB_WORKSPACE/src/third_party/spirv-tools/src/utils/__init__.py" 2>/dev/null || true
+            if [ -d "$GITHUB_WORKSPACE/src/third_party/spirv-tools/src/utils/Table" ]; then
+              touch "$GITHUB_WORKSPACE/src/third_party/spirv-tools/src/utils/Table/__init__.py"
+              touch -d "@1700000000" "$GITHUB_WORKSPACE/src/third_party/spirv-tools/src/utils/Table/__init__.py" 2>/dev/null || true
+            fi
+            if ! grep -q "sys.path.insert(0, os.path.dirname(os.path.dirname" "$GGT_PY"; then
+              python3 -c 'import sys; p=sys.argv[1]; s=open(p).read().replace("from utils.Table.Context import Context", "import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); from utils.Table.Context import Context", 1); open(p,"w").write(s)' "$GGT_PY"
+              touch -d "@1700000000" "$GGT_PY" 2>/dev/null || true
+            fi
+          fi
+
           # Inject Brave Extensions Security module into extensions.html
           EXT_HTML="$GITHUB_WORKSPACE/src/chrome/browser/resources/extensions/extensions.html"
           if [ -f "$EXT_HTML" ] && ! grep -q "brave_extensions_security.js" "$EXT_HTML"; then
