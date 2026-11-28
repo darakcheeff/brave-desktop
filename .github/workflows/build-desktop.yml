@@ -1,3 +1,4 @@
+# Brave Desktop incremental checkpointed build workflow (Linux x64 / Windows x64)
 name: Build Brave Desktop (Incremental Checkpointed)
 
 on:
