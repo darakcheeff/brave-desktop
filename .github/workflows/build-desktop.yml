@@ -269,6 +269,35 @@ jobs:
           # Apply idempotent Stealth CDP & Anti-Debugger DevTools patches
           python3 "$GITHUB_WORKSPACE/src/brave/tools/ci/apply_stealth_patches.py" "$GITHUB_WORKSPACE/src"
 
+          # Normalize mtimes across full src/ (excluding out/) and depot_tools to epoch 1700000000
+          # so restored checkpoint .o/.stamp files are not falsely invalidated by fresh checkout/sync
+          python3 - << 'PYEOF'
+          import os
+          EPOCH = 1700000000
+          gw = os.environ.get('GITHUB_WORKSPACE', '')
+          src_dir = os.path.join(gw, 'src')
+          out_dir = os.path.abspath(os.path.join(src_dir, 'out'))
+          depot_dir = os.path.join(os.environ.get('HOME', ''), 'depot_tools')
+          count = 0
+          for base_dir in [src_dir, depot_dir]:
+            if not os.path.exists(base_dir):
+              continue
+            for root, dirs, files in os.walk(base_dir):
+              if os.path.abspath(root).startswith(out_dir):
+                dirs[:] = []
+                continue
+              if 'out' in dirs and os.path.abspath(os.path.join(root, 'out')) == out_dir:
+                dirs.remove('out')
+              for fn in files:
+                p = os.path.join(root, fn)
+                try:
+                  os.utime(p, (EPOCH, EPOCH), follow_symlinks=False)
+                  count += 1
+                except OSError:
+                  pass
+          print(f'Normalized mtimes for {count} source/tool files to {EPOCH}')
+          PYEOF
+
           # Pre-link Brave devtools-frontend overrides (*.patch.ts) before typecheck (Chromium 158)
           DT_SRC="$GITHUB_WORKSPACE/src/third_party/devtools-frontend/src"
           DT_BRAVE="$GITHUB_WORKSPACE/src/brave/third_party/devtools-frontend/src"
