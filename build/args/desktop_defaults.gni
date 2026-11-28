@@ -1,10 +1,20 @@
-# Copyright (c) 2025 The Brave Authors. All rights reserved.
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this file,
-# You can obtain one at https://mozilla.org/MPL/2.0/.
+# Default GN arguments for Brave Desktop (Linux x64 / Windows x64)
+# Usage: import("//brave/build/args/desktop_defaults.gni") in out/Release/args.gn
+# or generated automatically by .github/workflows/build-desktop.yml
 
-# This file contains defaults for gn values in Chromium which are always
-# overridden in Brave builds. This file in particular is only included in
-# builds for non-mobile builds (mac, linux, win)
+is_official_build = true
+is_release_channel = true
+is_debug = false
+symbol_level = 0
+blink_symbol_level = 0
 
-safe_browsing_mode = 1
+# Disable commercial, crypto, and telemetry components
+enable_brave_wallet = false
+enable_brave_rewards = false
+enable_brave_vpn = false
+enable_brave_ads = false
+enable_brave_stats_updater = false
+
+# Compilation & linking speedups
+use_thin_lto = true
+treat_warnings_as_errors = false

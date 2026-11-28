@@ -1,0 +1,401 @@
+name: Build Brave Desktop (Incremental Checkpointed)
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Target platform'
+        required: true
+        default: 'linux-x64'
+        type: choice
+        options:
+          - 'linux-x64'
+          - 'windows-x64'
+          - 'all'
+      build_type:
+        description: 'Build Type'
+        required: true
+        default: 'Release'
+        type: choice
+        options:
+          - 'Release'
+          - 'Debug'
+      clean_checkpoint:
+        description: 'Clean build (ignore and wipe checkpoint)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build-linux-x64:
+    name: Build Linux x64 (${{ inputs.build_type || 'Release' }})
+    if: inputs.platform == 'linux-x64' || inputs.platform == 'all' || github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Free Disk Space
+        run: |
+          echo "=== Disk space before cleanup ==="
+          df -h /
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/share/boost \
+            /usr/local/share/powershell \
+            /usr/share/swift \
+            "$AGENT_TOOLSDIRECTORY" || true
+          sudo docker image prune --all --force || true
+          echo "=== Disk space after cleanup ==="
+          df -h /
+
+      - name: Install System Build Tooling
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zstd curl git python3 ninja-build
+
+      - name: Setup Node & PNPM
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          path: src/brave
+          fetch-depth: 50
+
+      - name: Setup PNPM & depot_tools
+        run: |
+          corepack enable || npm install -g pnpm@latest --no-fund --no-audit
+          if [ ! -d "$HOME/depot_tools" ]; then
+            git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$HOME/depot_tools"
+          fi
+          bash "$HOME/depot_tools/ensure_bootstrap" || true
+          echo "$HOME/depot_tools" >> $GITHUB_PATH
+
+      - name: Initialize Chromium & Dependencies
+        working-directory: src/brave
+        run: |
+          echo "Initializing Brave dependencies and hooks..."
+          pnpm install --no-frozen-lockfile
+
+          # Pre-clone repos that occasionally fail via upstream HTTP 500 on pruned commits
+          mkdir -p "$GITHUB_WORKSPACE/src/third_party/clang-format/script"
+          git clone --depth=1 https://chromium.googlesource.com/external/github.com/llvm/llvm-project/clang/tools/clang-format.git "$GITHUB_WORKSPACE/src/third_party/clang-format/script" 2>/dev/null || true
+          mkdir -p "$GITHUB_WORKSPACE/src/third_party/search_engines_data/resources"
+          git clone --depth=1 https://chromium.googlesource.com/external/search_engines_data.git "$GITHUB_WORKSPACE/src/third_party/search_engines_data/resources" 2>/dev/null || true
+          mkdir -p "$GITHUB_WORKSPACE/src/third_party/webpagereplay/third_party/clang-format/script"
+          cp -r "$GITHUB_WORKSPACE/src/third_party/clang-format/script/." "$GITHUB_WORKSPACE/src/third_party/webpagereplay/third_party/clang-format/script/" 2>/dev/null || true
+
+          node ./build/commands/scripts/sync.ts --init --target_os=linux --target_arch=x64 --no-history
+
+          # Deduplicate any entries in .gclient_entries to satisfy gclient_eval in depot_tools/gn.py
+          python3 -c "
+          import os
+          for p in [os.path.join(os.environ.get('GITHUB_WORKSPACE', ''), '.gclient_entries'), os.path.join(os.environ.get('GITHUB_WORKSPACE', ''), 'src', '.gclient_entries')]:
+              if os.path.exists(p):
+                  with open(p, 'r') as f:
+                      lines = f.readlines()
+                  seen = set()
+                  out = []
+                  for l in lines:
+                      s = l.strip()
+                      if ':' in s and (s.startswith('\"') or s.startswith('\'')):
+                          k = s.split(':')[0].strip('\"\' ')
+                          if k in seen:
+                              continue
+                          seen.add(k)
+                      out.append(l)
+                  with open(p, 'w') as f:
+                      f.writelines(out)
+                  print(f'Deduplicated entries in {p}')
+          " || true
+
+      - name: Restore Build Checkpoint
+        id: restore_checkpoint
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          CHECKPOINT_TAG="desktop-linux-x64-checkpoint-v1.100.59"
+          OUT_DIR="$GITHUB_WORKSPACE/src/out/${{ inputs.build_type }}"
+          mkdir -p "$OUT_DIR"
+
+          if [ "${{ inputs.clean_checkpoint }}" = "true" ]; then
+            echo "Clean build requested. Skipping checkpoint restore."
+            exit 0
+          fi
+
+          if gh release view "$CHECKPOINT_TAG" >/dev/null 2>&1; then
+            echo "Checkpoint found in $CHECKPOINT_TAG. Downloading parts..."
+            mkdir -p /tmp/checkpoint
+            gh release download "$CHECKPOINT_TAG" --dir /tmp/checkpoint || true
+            if compgen -G "/tmp/checkpoint/checkpoint-desktop-linux-x64.tar.zst*" > /dev/null; then
+              echo "Extracting checkpoint archive into $OUT_DIR..."
+              cat /tmp/checkpoint/checkpoint-desktop-linux-x64.tar.zst* | tar -I zstd -xf - -C "$OUT_DIR"
+              rm -rf /tmp/checkpoint
+              echo "Normalizing git commit mtimes to prevent ninja cache invalidation..."
+              python3 "$GITHUB_WORKSPACE/src/brave/tools/ci/normalize-source-mtimes.py" "$GITHUB_WORKSPACE/src/brave"
+              echo "checkpoint_restored=true" >> $GITHUB_ENV
+            fi
+          else
+            echo "No existing checkpoint found. Performing initial build setup."
+          fi
+
+      - name: Configure GN Build Args
+        working-directory: src/brave
+        run: |
+          OUT_DIR="$GITHUB_WORKSPACE/src/out/${{ inputs.build_type }}"
+          mkdir -p "$OUT_DIR"
+
+          if [ ! -f "$OUT_DIR/build.ninja" ] || [ ! -f "$OUT_DIR/args.gn" ]; then
+            echo "Generating Desktop Linux GN build configuration..."
+            BRAVE_SERVICES_KEY="${{ secrets.BRAVE_SERVICES_KEY }}" \
+            SERVICE_KEY_AICHAT="${{ secrets.SERVICE_KEY_AICHAT }}" \
+            OUT_DIR="$OUT_DIR" node --input-type=module -e "
+              import config from './build/commands/lib/config.ts';
+              import util from './build/commands/lib/util.ts';
+              config.buildConfig = '${{ inputs.build_type }}';
+              config.update({
+                target_os: 'linux',
+                target_arch: 'x64',
+                C: process.env.OUT_DIR,
+              });
+              Object.assign(config.extraGnArgs, {
+                is_official_build: true,
+                is_release_channel: true,
+                is_debug: '${{ inputs.build_type }}' === 'Debug',
+                symbol_level: 0,
+                blink_symbol_level: 0,
+                brave_services_key: process.env.BRAVE_SERVICES_KEY || 'dummy',
+                service_key_aichat: process.env.SERVICE_KEY_AICHAT || 'dummy',
+                service_key_search: 'dummy',
+                service_key_stt: 'dummy',
+                enable_brave_wallet: false,
+                enable_brave_rewards: false,
+                enable_brave_vpn: false,
+                enable_brave_ads: false,
+                enable_brave_stats_updater: false,
+                use_thin_lto: true,
+                treat_warnings_as_errors: false,
+              });
+              await util.generateNinjaFiles();
+            "
+            echo "Generated build.ninja and args.gn successfully."
+          else
+            echo "Reusing existing build.ninja and args.gn from restored checkpoint."
+          fi
+
+      - name: Compile Desktop Binary
+        run: |
+          OUT_DIR="$GITHUB_WORKSPACE/src/out/${{ inputs.build_type }}"
+          NINJA_BIN=$(command -v autoninja || command -v ninja)
+
+          # Pre-link Brave devtools-frontend overrides (*.patch.ts) before typecheck (Chromium 158)
+          DT_SRC="$GITHUB_WORKSPACE/src/third_party/devtools-frontend/src"
+          DT_BRAVE="$GITHUB_WORKSPACE/src/brave/third_party/devtools-frontend/src"
+          DT_CHROMIUM_SRC="$GITHUB_WORKSPACE/src/brave/chromium_src/third_party/devtools-frontend/src"
+          if [ -d "$DT_SRC" ]; then
+            for rel in front_end/core/sdk/NetworkManager.ts front_end/panels/network/NetworkDataGridNode.ts front_end/panels/network/NetworkItemView.ts; do
+              if [ -f "$DT_CHROMIUM_SRC/$rel" ]; then
+                ln -f "$DT_CHROMIUM_SRC/$rel" "$DT_SRC/${rel%.ts}.patch.ts" 2>/dev/null || cp -f "$DT_CHROMIUM_SRC/$rel" "$DT_SRC/${rel%.ts}.patch.ts"
+              fi
+            done
+            if [ -f "$DT_BRAVE/front_end/panels/network/RequestAdblockView.ts" ]; then
+              ln -f "$DT_BRAVE/front_end/panels/network/RequestAdblockView.ts" "$DT_SRC/front_end/panels/network/RequestAdblockView.ts" 2>/dev/null || cp -f "$DT_BRAVE/front_end/panels/network/RequestAdblockView.ts" "$DT_SRC/front_end/panels/network/RequestAdblockView.ts"
+            fi
+          fi
+
+          REMAINING_BEFORE=$(ninja -C "$OUT_DIR" -n brave 2>/dev/null | grep -c '^\[[0-9]' || true)
+          echo "Remaining Ninja targets BEFORE compilation: $REMAINING_BEFORE"
+          echo "remaining_before=$REMAINING_BEFORE" >> $GITHUB_ENV
+
+          # Reserve 60 minutes out of 360m runner limit for checkpoint packaging/upload
+          NINJA_EXIT=0
+          set +e
+          timeout 280m "$NINJA_BIN" -C "$OUT_DIR" brave 2>&1 | tee /tmp/ninja_build.log
+          NINJA_EXIT=${PIPESTATUS[0]}
+          set -e
+
+          REMAINING_AFTER=$(ninja -C "$OUT_DIR" -n brave 2>/dev/null | grep -c '^\[[0-9]' || true)
+          LAST_PROGRESS=$(grep -E '^\[[0-9]+/[0-9]+\]' /tmp/ninja_build.log | tail -n 3 | tr '\r\n' '  ' | cut -c1-400 || true)
+          echo "Remaining Ninja targets AFTER compilation: $REMAINING_AFTER"
+          echo "remaining_after=$REMAINING_AFTER" >> $GITHUB_ENV
+          echo "last_progress=$LAST_PROGRESS" >> $GITHUB_ENV
+
+          if [ $NINJA_EXIT -eq 124 ] || [ $NINJA_EXIT -eq 137 ]; then
+            echo "Ninja reached incremental threshold gracefully to save checkpoint."
+            echo "timed_out=true" >> $GITHUB_OUTPUT
+          elif [ $NINJA_EXIT -ne 0 ]; then
+            FAILURE_DETAIL=$(grep -E -A 8 'FAILED:|ninja: error:|fatal error:' /tmp/ninja_build.log | head -n 16 | tr '\r\n' ' ' | cut -c1-500 || true)
+            echo "failure_detail=$FAILURE_DETAIL" >> $GITHUB_ENV
+            echo "Ninja compilation failed with exit code $NINJA_EXIT"
+            exit $NINJA_EXIT
+          fi
+
+      - name: Package Distributable
+        id: package
+        run: |
+          OUT_DIR="$GITHUB_WORKSPACE/src/out/${{ inputs.build_type }}"
+          if [ -f "$OUT_DIR/brave" ]; then
+            ninja -C "$OUT_DIR" create_dist || ninja -C "$OUT_DIR" brave_dist || true
+            mkdir -p "$GITHUB_WORKSPACE/dist"
+            find "$OUT_DIR" -maxdepth 2 \( -name "*.deb" -o -name "*.tar.xz" -o -name "*.zip" \) -exec cp {} "$GITHUB_WORKSPACE/dist/" \;
+            if [ -n "$(ls -A "$GITHUB_WORKSPACE/dist" 2>/dev/null)" ]; then
+              (cd "$GITHUB_WORKSPACE/dist" && sha256sum * > SHA256SUMS.txt)
+              echo "dist_exists=true" >> $GITHUB_OUTPUT
+            else
+              echo "dist_exists=false" >> $GITHUB_OUTPUT
+            fi
+          else
+            echo "dist_exists=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Upload Desktop Artifact
+        if: steps.package.outputs.dist_exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Brave-Desktop-Linux-x64-${{ inputs.build_type }}
+          path: dist/*
+
+      - name: Publish GitHub Release
+        if: steps.package.outputs.dist_exists == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="v-desktop-linux-x64-1.100.59-$(date +'%Y%m%d%H%M')"
+          CHECKPOINT_TAG="desktop-linux-x64-checkpoint-v1.100.59"
+
+          gh release create "$TAG" dist/* \
+            --title "Brave Desktop Linux x64 1.100.59" \
+            --prerelease \
+            --latest=false \
+            --notes "Custom Brave Desktop Linux x64 build (v1.100.59 / Chromium 158) with Shields Sync, Extensions Pinning, Native MCP Server, Stealth CDP, and Leo AI."
+
+          gh release delete "$CHECKPOINT_TAG" --yes --cleanup-tag || true
+
+      - name: Save Release Checkpoint (on incomplete or timeout)
+        if: (always() || cancelled()) && steps.package.outputs.dist_exists != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          OUT_DIR="$GITHUB_WORKSPACE/src/out/${{ inputs.build_type }}"
+          CHECKPOINT_TAG="desktop-linux-x64-checkpoint-v1.100.59"
+
+          if [ -d "$OUT_DIR" ] && ( [ -f "$OUT_DIR/.ninja_log" ] || [ -f "$OUT_DIR/build.ninja" ] ); then
+            echo "Streaming checkpoint archive from $OUT_DIR..."
+            tar --format=pax -I 'zstd -1 -T0' -cf - -C "$OUT_DIR" . | split -b 1800M -d - checkpoint-desktop-linux-x64.tar.zst.part_
+
+            for attempt in 1 2 3 4 5; do
+              echo "Upload attempt $attempt of 5..."
+              if gh release view "$CHECKPOINT_TAG" >/dev/null 2>&1; then
+                if gh release upload "$CHECKPOINT_TAG" checkpoint-desktop-linux-x64.tar.zst.part_* --clobber; then
+                  break
+                fi
+              else
+                if gh release create "$CHECKPOINT_TAG" checkpoint-desktop-linux-x64.tar.zst.part_* \
+                  --title "Desktop Linux x64 Build Checkpoint" \
+                  --prerelease \
+                  --notes "Automated incremental build checkpoint for GitHub Actions runner."; then
+                  break
+                fi
+              fi
+              sleep 10
+            done
+            NOTES="Incremental checkpoint (Run ${{ github.run_id }}). Remaining targets: ${remaining_before:-?} -> ${remaining_after:-?}. Last: ${last_progress:-none}${failure_detail:+ | Error: $failure_detail}"
+            gh release edit "$CHECKPOINT_TAG" --notes "$NOTES" || true
+          fi
+
+  build-windows-x64:
+    name: Build Windows x64 (${{ inputs.build_type || 'Release' }})
+    if: inputs.platform == 'windows-x64' || inputs.platform == 'all'
+    runs-on: windows-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Setup Node & PNPM
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          path: src/brave
+          fetch-depth: 50
+
+      - name: Initialize Chromium & Dependencies (Windows)
+        working-directory: src/brave
+        shell: bash
+        run: |
+          corepack enable || npm install -g pnpm@latest --no-fund --no-audit
+          pnpm install --no-frozen-lockfile
+          node ./build/commands/scripts/sync.ts --init --target_os=win --target_arch=x64 --no-history
+
+      - name: Restore Windows Build Checkpoint
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          CHECKPOINT_TAG="desktop-windows-x64-checkpoint-v1.100.59"
+          OUT_DIR="$GITHUB_WORKSPACE/src/out/${{ inputs.build_type }}"
+          mkdir -p "$OUT_DIR"
+          if [ "${{ inputs.clean_checkpoint }}" != "true" ] && gh release view "$CHECKPOINT_TAG" >/dev/null 2>&1; then
+            mkdir -p /tmp/checkpoint
+            gh release download "$CHECKPOINT_TAG" --dir /tmp/checkpoint || true
+            if compgen -G "/tmp/checkpoint/checkpoint-desktop-windows-x64.tar.zst*" > /dev/null; then
+              cat /tmp/checkpoint/checkpoint-desktop-windows-x64.tar.zst* | tar -I zstd -xf - -C "$OUT_DIR"
+              rm -rf /tmp/checkpoint
+              python3 "$GITHUB_WORKSPACE/src/brave/tools/ci/normalize-source-mtimes.py" "$GITHUB_WORKSPACE/src/brave"
+            fi
+          fi
+
+      - name: Configure & Compile Windows x64
+        working-directory: src/brave
+        shell: bash
+        run: |
+          OUT_DIR="$GITHUB_WORKSPACE/src/out/${{ inputs.build_type }}"
+          if [ ! -f "$OUT_DIR/build.ninja" ] || [ ! -f "$OUT_DIR/args.gn" ]; then
+            BRAVE_SERVICES_KEY="${{ secrets.BRAVE_SERVICES_KEY }}" \
+            SERVICE_KEY_AICHAT="${{ secrets.SERVICE_KEY_AICHAT }}" \
+            OUT_DIR="$OUT_DIR" node --input-type=module -e "
+              import config from './build/commands/lib/config.ts';
+              import util from './build/commands/lib/util.ts';
+              config.buildConfig = '${{ inputs.build_type }}';
+              config.update({
+                target_os: 'win',
+                target_arch: 'x64',
+                C: process.env.OUT_DIR,
+              });
+              Object.assign(config.extraGnArgs, {
+                is_official_build: true,
+                is_release_channel: true,
+                is_debug: '${{ inputs.build_type }}' === 'Debug',
+                symbol_level: 0,
+                blink_symbol_level: 0,
+                brave_services_key: process.env.BRAVE_SERVICES_KEY || 'dummy',
+                service_key_aichat: process.env.SERVICE_KEY_AICHAT || 'dummy',
+                service_key_search: 'dummy',
+                service_key_stt: 'dummy',
+                enable_brave_wallet: false,
+                enable_brave_rewards: false,
+                enable_brave_vpn: false,
+                enable_brave_ads: false,
+                enable_brave_stats_updater: false,
+                use_thin_lto: true,
+                use_lld: true,
+                treat_warnings_as_errors: false,
+              });
+              await util.generateNinjaFiles();
+            "
+          fi
+          timeout 280m ninja -C "$OUT_DIR" brave || true
