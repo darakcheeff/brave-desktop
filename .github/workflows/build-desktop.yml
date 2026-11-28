@@ -155,6 +155,23 @@ jobs:
           OUT_DIR="$GITHUB_WORKSPACE/src/out/${{ inputs.build_type }}"
           mkdir -p "$OUT_DIR"
 
+          # Prepare Brave branding assets (BRANDING, theme icons, etc.) into Chromium tree
+          node ./build/commands/scripts/build.ts ${{ inputs.build_type }} --prepare_only --target_os=linux --target_arch=x64 || true
+
+          # Build and install redirect_cc wrapper to support chromium_src overrides under Ninja
+          CLANG_DIR="$GITHUB_WORKSPACE/src/third_party/llvm-build/Release+Asserts/bin"
+          if [ -d "$CLANG_DIR" ] && [ ! -e "$CLANG_DIR/clang.real" ]; then
+            echo "Building redirect_cc wrapper for Ninja compilation..."
+            gcc -O2 "$GITHUB_WORKSPACE/src/brave/tools/ci/redirect_cc.c" -o /tmp/redirect_cc
+            REAL_CLANG="$(readlink -f "$CLANG_DIR/clang")"
+            REAL_CLANGXX="$(readlink -f "$CLANG_DIR/clang++")"
+            cp "$REAL_CLANG" "$CLANG_DIR/clang.real" && chmod +x "$CLANG_DIR/clang.real"
+            cp "$REAL_CLANGXX" "$CLANG_DIR/clang++.real" && chmod +x "$CLANG_DIR/clang++.real"
+            rm -f "$CLANG_DIR/clang" "$CLANG_DIR/clang++"
+            cp /tmp/redirect_cc "$CLANG_DIR/clang" && chmod +x "$CLANG_DIR/clang"
+            cp /tmp/redirect_cc "$CLANG_DIR/clang++" && chmod +x "$CLANG_DIR/clang++"
+          fi
+
           if [ ! -f "$OUT_DIR/build.ninja" ] || [ ! -f "$OUT_DIR/args.gn" ]; then
             echo "Generating Desktop Linux GN build configuration..."
             BRAVE_SERVICES_KEY="${{ secrets.BRAVE_SERVICES_KEY }}" \
