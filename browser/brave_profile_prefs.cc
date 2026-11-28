@@ -87,6 +87,10 @@
 #include "extensions/buildflags/buildflags.h"
 #include "third_party/widevine/cdm/buildflags.h"
 
+#if !BUILDFLAG(IS_ANDROID)
+#include "brave/browser/mcp/pref_names.h"
+#endif
+
 #if BUILDFLAG(ENABLE_EXTENSIONS) || BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 #include "brave/browser/extensions/updater/features.h"
 #endif
@@ -620,6 +624,15 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
 
 #if BUILDFLAG(ENABLE_EXTENSIONS) || BUILDFLAG(ENABLE_EXTENSIONS_CORE)
   extensions::features::RegisterProfilePrefs(registry);
+#endif
+
+#if !BUILDFLAG(IS_ANDROID)
+  registry->RegisterBooleanPref(brave_mcp::prefs::kMcpEnabled, false);
+  registry->RegisterIntegerPref(brave_mcp::prefs::kMcpPort, 8765);
+  registry->RegisterStringPref(brave_mcp::prefs::kMcpToken, std::string());
+  registry->RegisterBooleanPref(brave_mcp::prefs::kStealthCdpEnabled, true);
+  registry->RegisterBooleanPref(brave_mcp::prefs::kDevToolsIgnorePageDebugger,
+                                true);
 #endif
 
   RegisterProfilePrefsForMigration(registry);

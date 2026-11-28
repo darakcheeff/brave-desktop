@@ -65,6 +65,7 @@
 #endif
 
 #if !BUILDFLAG(IS_ANDROID)
+#include "brave/browser/mcp/brave_mcp_service_factory.h"
 #include "brave/browser/ui/commands/accelerator_service_factory.h"
 #include "brave/browser/ui/tabs/shared_pinned_tab_service_factory.h"
 #include "brave/browser/workspaces/workspace_service_factory.h"
@@ -178,6 +179,7 @@ void EnsureBrowserContextKeyedServiceFactoriesBuilt() {
 #endif
 
 #if !BUILDFLAG(IS_ANDROID)
+  brave_mcp::BraveMcpServiceFactory::GetInstance();
   if (base::FeatureList::IsEnabled(commands::features::kBraveCommands)) {
     commands::AcceleratorServiceFactory::GetInstance();
   }

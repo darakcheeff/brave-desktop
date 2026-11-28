@@ -1,0 +1,61 @@
+# Copyright (c) 2026 The Brave Authors. All rights reserved.
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this file,
+# You can obtain one at https://mozilla.org/MPL/2.0/.
+
+source_set("mcp") {
+  sources = [
+    "brave_mcp_server.cc",
+    "brave_mcp_server.h",
+    "pref_names.h",
+  ]
+
+  deps = [
+    "//base",
+    "//net",
+    "//net/server:http_server",
+    "//net/traffic_annotation",
+  ]
+
+  if (!is_android) {
+    sources += [
+      "brave_mcp_service.cc",
+      "brave_mcp_service.h",
+      "brave_mcp_service_factory.cc",
+      "brave_mcp_service_factory.h",
+      "brave_mcp_tool_handler.cc",
+      "brave_mcp_tool_handler.h",
+    ]
+
+    deps += [
+      "//chrome/browser/profiles:profile",
+      "//chrome/browser/ui",
+      "//chrome/common",
+      "//components/keyed_service/core",
+      "//components/prefs",
+      "//components/sessions",
+      "//content/public/browser",
+      "//content/public/common",
+      "//third_party/blink/public/common",
+      "//third_party/skia",
+      "//ui/gfx",
+      "//ui/gfx/codec",
+      "//url",
+    ]
+  }
+}
+
+source_set("unit_tests") {
+  testonly = true
+
+  sources = [ "brave_mcp_server_unittest.cc" ]
+
+  deps = [
+    ":mcp",
+    "//base",
+    "//base/test:test_support",
+    "//net",
+    "//net:test_support",
+    "//testing/gtest",
+  ]
+}

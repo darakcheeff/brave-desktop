@@ -6,6 +6,7 @@
 #include "brave/browser/extensions/api/settings_private/brave_prefs_util.h"
 
 #include "brave/browser/extensions/updater/features.h"
+#include "brave/browser/mcp/pref_names.h"
 #include "brave/browser/ui/tabs/brave_tab_prefs.h"
 #include "brave/common/pref_names.h"
 #include "brave/components/ai_chat/core/common/pref_names.h"
@@ -417,6 +418,16 @@ const PrefsUtil::TypedPrefMap& BravePrefsUtil::GetAllowlistedKeys() {
   (*s_brave_allowlist)[extensions::features::kBravePinnedExtensionsList] =
       settings_api::PrefType::kList;
   (*s_brave_allowlist)[brave_shields::prefs::kShieldsSyncEnabled] =
+      settings_api::PrefType::kBoolean;
+  (*s_brave_allowlist)[brave_mcp::prefs::kMcpEnabled] =
+      settings_api::PrefType::kBoolean;
+  (*s_brave_allowlist)[brave_mcp::prefs::kMcpPort] =
+      settings_api::PrefType::kNumber;
+  (*s_brave_allowlist)[brave_mcp::prefs::kMcpToken] =
+      settings_api::PrefType::kString;
+  (*s_brave_allowlist)[brave_mcp::prefs::kStealthCdpEnabled] =
+      settings_api::PrefType::kBoolean;
+  (*s_brave_allowlist)[brave_mcp::prefs::kDevToolsIgnorePageDebugger] =
       settings_api::PrefType::kBoolean;
   (*s_brave_allowlist)[brave_tabs::kSharedPinnedTab] =
       settings_api::PrefType::kBoolean;
