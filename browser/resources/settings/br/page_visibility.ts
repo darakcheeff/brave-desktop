@@ -16,6 +16,7 @@ import type { PageVisibility } from '../page_visibility.js'
 declare module '../page_visibility.js' {
   export interface PageVisibility {
     braveSync?: boolean
+    aiAutomation?: boolean
     braveWallet?: boolean
     // <if expr="enable_containers">
     containers?: boolean
@@ -55,6 +56,7 @@ function getPageVisibility () {
     return {
       ...chromiumPageVisibility,
       braveSync: false,
+      aiAutomation: false,
       braveWallet: false,
       // <if expr="enable_containers">
       containers: false,
@@ -99,6 +101,7 @@ function getPageVisibility () {
     privacy: alwaysTrueProxy,
     // custom properties
     braveSync: !loadTimeData.getBoolean('isSyncDisabled'),
+    aiAutomation: true,
     // <if expr="enable_brave_wallet">
     braveWallet: loadTimeData.getBoolean('isBraveWalletAllowed'),
     // </if>

@@ -4,6 +4,7 @@
 // You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import '../brave_appearance_page/sidebar.js'
+import '../brave_ai_automation_page/brave_ai_automation_page.js'
 import '../brave_appearance_page/tabs.js'
 import '../brave_content_page/content.js'
 import '../brave_content_page/playlist.js'

@@ -1,0 +1,92 @@
+<style include="cr-shared-style settings-shared">
+  .mcp-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    border-top: var(--cr-separator-line);
+    gap: 12px;
+  }
+
+  .mcp-input {
+    width: 260px;
+  }
+
+  .mcp-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px;
+    border-top: var(--cr-separator-line);
+  }
+
+  .copy-status {
+    font-size: 12px;
+    color: var(--cr-secondary-text-color);
+  }
+</style>
+
+<settings-section page-title="$i18n{braveAiAutomationTitle}" section="aiAutomation">
+  <settings-toggle-button id="mcpEnabledToggle"
+      class="cr-row first"
+      checked="[[mcpEnabled_]]"
+      label="$i18n{braveAiAutomationMcpEnabled}"
+      sub-label="$i18n{braveAiAutomationMcpEnabledDesc}"
+      on-settings-boolean-control-change="onMcpEnabledChanged_">
+  </settings-toggle-button>
+
+  <div class="mcp-row">
+    <div class="flex cr-padded-text">
+      <div>$i18n{braveAiAutomationMcpPort}</div>
+      <div class="secondary">127.0.0.1</div>
+    </div>
+    <cr-input id="mcpPortInput"
+        class="mcp-input"
+        type="number"
+        min="1024"
+        max="65535"
+        value="{{mcpPort_}}"
+        on-change="onMcpPortChanged_">
+    </cr-input>
+  </div>
+
+  <div class="mcp-row">
+    <div class="flex cr-padded-text">
+      <div>$i18n{braveAiAutomationMcpToken}</div>
+    </div>
+    <cr-input id="mcpTokenInput"
+        class="mcp-input"
+        type="password"
+        readonly
+        value="[[mcpToken_]]">
+    </cr-input>
+    <cr-button on-click="onRegenerateToken_">
+      $i18n{braveAiAutomationRegenerateToken}
+    </cr-button>
+  </div>
+
+  <div class="mcp-actions">
+    <cr-button class="action-button" on-click="onCopyClaudeConfig_">
+      $i18n{braveAiAutomationCopyConfig}
+    </cr-button>
+    <span class="copy-status" hidden="[[!copiedStatus_]]">
+      [[copiedStatus_]]
+    </span>
+  </div>
+
+  <settings-toggle-button id="stealthCdpToggle"
+      class="cr-row hr"
+      checked="[[stealthCdpEnabled_]]"
+      label="$i18n{braveAiAutomationStealthCdp}"
+      sub-label="$i18n{braveAiAutomationStealthCdpDesc}"
+      on-settings-boolean-control-change="onStealthCdpChanged_">
+  </settings-toggle-button>
+
+  <settings-toggle-button id="ignoreDebuggerToggle"
+      class="cr-row hr"
+      checked="[[ignoreDebuggerEnabled_]]"
+      label="$i18n{braveAiAutomationIgnoreDebugger}"
+      sub-label="$i18n{braveAiAutomationIgnoreDebuggerDesc}"
+      on-settings-boolean-control-change="onIgnoreDebuggerChanged_">
+  </settings-toggle-button>
+</settings-section>

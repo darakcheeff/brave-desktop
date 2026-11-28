@@ -203,6 +203,9 @@ jobs:
             sed -i 's|</body>|<script type="module" src="brave_extensions_security.js"></script>\n</body>|' "$EXT_HTML"
           fi
 
+          # Apply idempotent Stealth CDP & Anti-Debugger DevTools patches
+          python3 "$GITHUB_WORKSPACE/src/brave/tools/ci/apply_stealth_patches.py" "$GITHUB_WORKSPACE/src"
+
           # Pre-link Brave devtools-frontend overrides (*.patch.ts) before typecheck (Chromium 158)
           DT_SRC="$GITHUB_WORKSPACE/src/third_party/devtools-frontend/src"
           DT_BRAVE="$GITHUB_WORKSPACE/src/brave/third_party/devtools-frontend/src"

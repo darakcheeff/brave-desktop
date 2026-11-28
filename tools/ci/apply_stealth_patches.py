@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Idempotent patches for Chromium/Blink/V8 Stealth CDP & Anti-Debugger DevTools."""
+
+import os
+import re
+import sys
+
+
+def patch_file(path, marker, transform):
+    if not os.path.isfile(path):
+        print(f"[stealth] skip missing: {path}")
+        return False
+    with open(path, "r", encoding="utf-8") as f:
+        content = f.read()
+    if marker in content:
+        print(f"[stealth] already patched: {path}")
+        return True
+    updated = transform(content)
+    if updated == content:
+        print(f"[stealth] pattern not found in: {path}")
+        return False
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(updated)
+    print(f"[stealth] patched: {path}")
+    return True
+
+
+def patch_navigator_webdriver(src_root):
+    p = os.path.join(
+        src_root,
+        "third_party/blink/renderer/core/frame/navigator_automation_information.cc",
+    )
+    marker = "/* BRAVE_STEALTH_WEBDRIVER */"
+
+    def transform(content):
+        pat = r"(bool\s+NavigatorAutomationInformation::webdriver\s*\(\)\s*const\s*\{)"
+        rep = (
+            r"\1\n"
+            f"  {marker}\n"
+            '  if (!base::CommandLine::ForCurrentProcess()->HasSwitch("disable-brave-stealth-cdp")) {\n'
+            "    return false;\n"
+            "  }"
+        )
+        out = re.sub(pat, rep, content, count=1)
+        if '#include "base/command_line.h"' not in out:
+            out = '#include "base/command_line.h"\n' + out
+        return out
+
+    patch_file(p, marker, transform)
+
+
+def patch_headless_ua(src_root):
+    p = os.path.join(src_root, "components/embedder_support/user_agent_utils.cc")
+    marker = "/* BRAVE_STEALTH_HEADLESS_UA */"
+
+    def transform(content):
+        if "HeadlessChrome" not in content:
+            return content
+        return content.replace(
+            '"HeadlessChrome"',
+            f'/* {marker} */ "Chrome"',
+        )
+
+    patch_file(p, marker, transform)
+
+
+def patch_v8_debugger_agent(src_root):
+    p = os.path.join(src_root, "v8/src/inspector/v8-debugger-agent-impl.cc")
+    marker = "/* BRAVE_ANTI_DEBUGGER_TRAP */"
+
+    def transform(content):
+        pat = r"(void\s+V8DebuggerAgentImpl::breakProgram\s*\([^)]*\)\s*\{)"
+        rep = (
+            r"\1\n"
+            f"  {marker}\n"
+            '  if (breakReason == protocol::Debugger::Paused::ReasonEnum::DebugCommand &&\n'
+            '      !std::getenv("BRAVE_DEVTOOLS_ALLOW_PAGE_DEBUGGER")) {\n'
+            "    return;\n"
+            "  }"
+        )
+        out = re.sub(pat, rep, content, count=1)
+        if "#include <cstdlib>" not in out:
+            out = "#include <cstdlib>\n" + out
+        return out
+
+    patch_file(p, marker, transform)
+
+
+def main():
+    src_root = sys.argv[1] if len(sys.argv) > 1 else "."
+    patch_navigator_webdriver(src_root)
+    patch_headless_ua(src_root)
+    patch_v8_debugger_agent(src_root)
+
+
+if __name__ == "__main__":
+    main()

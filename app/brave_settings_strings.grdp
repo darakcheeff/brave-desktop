@@ -1138,6 +1138,42 @@
   <message name="IDS_SETTINGS_BRAVE_SYNC_SHIELDS_RULES_AND_FILTERS" desc="Toggle label for syncing Brave Shields custom rules, filter subscriptions, and site settings">
     Brave Shields rules, filter lists, and site settings
   </message>
+  <message name="IDS_SETTINGS_BRAVE_AI_AUTOMATION_TITLE" desc="Section title for AI and Automation settings">
+    AI &amp; Automation Tools
+  </message>
+  <message name="IDS_SETTINGS_BRAVE_AI_AUTOMATION_MCP_ENABLED" desc="Toggle label for enabling built-in MCP server">
+    Enable built-in MCP server
+  </message>
+  <message name="IDS_SETTINGS_BRAVE_AI_AUTOMATION_MCP_ENABLED_DESC" desc="Description for built-in MCP server">
+    Allows authorized local AI agents to control browser tabs via IsolatedWorld without starting CDP
+  </message>
+  <message name="IDS_SETTINGS_BRAVE_AI_AUTOMATION_MCP_PORT" desc="Label for MCP server listen port">
+    Listen port
+  </message>
+  <message name="IDS_SETTINGS_BRAVE_AI_AUTOMATION_MCP_TOKEN" desc="Label for MCP server bearer token">
+    Bearer authorization token
+  </message>
+  <message name="IDS_SETTINGS_BRAVE_AI_AUTOMATION_REGENERATE_TOKEN" desc="Button label to regenerate MCP bearer token">
+    Regenerate
+  </message>
+  <message name="IDS_SETTINGS_BRAVE_AI_AUTOMATION_COPY_CONFIG" desc="Button label to copy MCP config for Claude Desktop / Cursor">
+    Copy config for Claude Desktop / Cursor
+  </message>
+  <message name="IDS_SETTINGS_BRAVE_AI_AUTOMATION_COPIED" desc="Status message shown after copying MCP config">
+    Copied!
+  </message>
+  <message name="IDS_SETTINGS_BRAVE_AI_AUTOMATION_STEALTH_CDP" desc="Toggle label for Stealth CDP mode">
+    Stealth CDP / Playwright mode
+  </message>
+  <message name="IDS_SETTINGS_BRAVE_AI_AUTOMATION_STEALTH_CDP_DESC" desc="Description for Stealth CDP mode">
+    Masks navigator.webdriver, HeadlessChrome headers, automation infobar, and Runtime.enable leaks
+  </message>
+  <message name="IDS_SETTINGS_BRAVE_AI_AUTOMATION_IGNORE_DEBUGGER" desc="Toggle label for ignoring page debugger traps in DevTools">
+    Ignore JS debugger traps when DevTools opens
+  </message>
+  <message name="IDS_SETTINGS_BRAVE_AI_AUTOMATION_IGNORE_DEBUGGER_DESC" desc="Description for ignoring page debugger traps">
+    Prevents sites from freezing tabs with debugger; loops while keeping manual DevTools breakpoints working
+  </message>
   <message name="IDS_SETTINGS_BRAVE_SYNC_DEVICE_LIST_TITLE" desc="Brave Sync device list title">
     Device List
   </message>
