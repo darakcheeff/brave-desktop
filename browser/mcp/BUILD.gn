@@ -37,7 +37,7 @@ source_set("mcp") {
       "//content/public/browser",
       "//content/public/common",
       "//third_party/blink/public/common",
-      "//third_party/skia",
+      "//skia",
       "//ui/gfx",
       "//ui/gfx/codec",
       "//url",
