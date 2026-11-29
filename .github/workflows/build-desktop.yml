@@ -269,25 +269,29 @@ jobs:
           # Apply idempotent Stealth CDP & Anti-Debugger DevTools patches
           python3 "$GITHUB_WORKSPACE/src/brave/tools/ci/apply_stealth_patches.py" "$GITHUB_WORKSPACE/src"
 
-          # Normalize mtimes across full src/ (excluding out/) and depot_tools to epoch 1700000000
-          # so restored checkpoint .o/.stamp files are not falsely invalidated by fresh checkout/sync
+          # Normalize mtimes across Chromium tree (excluding out/ and brave/) to epoch 1700000000,
+          # then restore real git commit mtimes for src/brave so new commits rebuild cleanly.
           python3 - << 'PYEOF'
           import os
           EPOCH = 1700000000
           gw = os.environ.get('GITHUB_WORKSPACE', '')
           src_dir = os.path.join(gw, 'src')
           out_dir = os.path.abspath(os.path.join(src_dir, 'out'))
+          brave_dir = os.path.abspath(os.path.join(src_dir, 'brave'))
           depot_dir = os.path.join(os.environ.get('HOME', ''), 'depot_tools')
           count = 0
           for base_dir in [src_dir, depot_dir]:
             if not os.path.exists(base_dir):
               continue
             for root, dirs, files in os.walk(base_dir):
-              if os.path.abspath(root).startswith(out_dir):
+              abs_root = os.path.abspath(root)
+              if abs_root.startswith(out_dir) or abs_root.startswith(brave_dir):
                 dirs[:] = []
                 continue
               if 'out' in dirs and os.path.abspath(os.path.join(root, 'out')) == out_dir:
                 dirs.remove('out')
+              if 'brave' in dirs and os.path.abspath(os.path.join(root, 'brave')) == brave_dir:
+                dirs.remove('brave')
               for fn in files:
                 p = os.path.join(root, fn)
                 try:
@@ -295,8 +299,9 @@ jobs:
                   count += 1
                 except OSError:
                   pass
-          print(f'Normalized mtimes for {count} source/tool files to {EPOCH}')
+          print(f'Normalized mtimes for {count} Chromium/tool files to {EPOCH}')
           PYEOF
+          python3 "$GITHUB_WORKSPACE/src/brave/tools/ci/normalize-source-mtimes.py" "$GITHUB_WORKSPACE/src/brave"
 
           # Pre-link Brave devtools-frontend overrides (*.patch.ts) before typecheck (Chromium 158)
           DT_SRC="$GITHUB_WORKSPACE/src/third_party/devtools-frontend/src"
