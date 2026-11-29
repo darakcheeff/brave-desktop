@@ -25,13 +25,12 @@ class BraveGoogleKeysInfoBarDelegate {
 
 class BraveAutomationInfoBarDelegate {
  public:
-  static infobars::InfoBar* Create(
-      infobars::ContentInfoBarManager* infobar_manager) {
+  static void Create() {
     if (!base::CommandLine::ForCurrentProcess()->HasSwitch(
             brave_mcp::switches::kBraveDisableStealthCdp)) {
-      return nullptr;
+      return;
     }
-    return AutomationInfoBarDelegate::Create(infobar_manager);
+    AutomationInfoBarDelegate::Create();
   }
 };
 
