@@ -100,7 +100,7 @@ export class SettingsBraveSyncConfigureElement extends SettingsBraveSyncConfigur
   }
 
   onSyncShieldsToggled_(e: CustomEvent<boolean>) {
-    const enabled = Boolean(e.detail)
+    const enabled = e.detail
     this.syncShieldsEnabled_ = enabled
     if (chrome?.settingsPrivate?.setPref) {
       chrome.settingsPrivate.setPref('brave.sync.shields_enabled', enabled)

@@ -76,7 +76,7 @@ export class SettingsBraveAiAutomationPageElement extends
   }
 
   private onMcpEnabledChanged_(e: CustomEvent<boolean>) {
-    const val = Boolean(e.detail);
+    const val = e.detail;
     this.mcpEnabled_ = val;
     chrome.settingsPrivate?.setPref(PREF_MCP_ENABLED, val);
   }
@@ -117,13 +117,13 @@ export class SettingsBraveAiAutomationPageElement extends
   }
 
   private onStealthCdpChanged_(e: CustomEvent<boolean>) {
-    const val = Boolean(e.detail);
+    const val = e.detail;
     this.stealthCdpEnabled_ = val;
     chrome.settingsPrivate?.setPref(PREF_STEALTH_CDP, val);
   }
 
   private onIgnoreDebuggerChanged_(e: CustomEvent<boolean>) {
-    const val = Boolean(e.detail);
+    const val = e.detail;
     this.ignoreDebuggerEnabled_ = val;
     chrome.settingsPrivate?.setPref(PREF_IGNORE_DEBUGGER, val);
   }
