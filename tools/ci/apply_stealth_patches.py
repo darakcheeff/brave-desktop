@@ -95,11 +95,59 @@ def patch_v8_debugger_agent(src_root):
     patch_file(p, marker, transform)
 
 
+def patch_extension_updater(src_root):
+    p = os.path.join(src_root, "chrome/browser/extensions/updater/extension_updater.cc")
+    marker = "/* BRAVE_EXTENSION_PINNING */"
+
+    def transform(content):
+        pat = r"(void\s+ExtensionUpdater::CheckNow\s*\([^)]*\)\s*\{)"
+        rep = (
+            r"\1\n"
+            f"  {marker}\n"
+            "  if (PrefService* brave_prefs = profile_ ? profile_->GetPrefs() : nullptr) {\n"
+            "    if (params.ids.empty()) {\n"
+            "      const base::ListValue& pinned_list =\n"
+            "          brave_prefs->GetList(extensions::features::kBravePinnedExtensionsList);\n"
+            "      if (!pinned_list.empty()) {\n"
+            "        if (ExtensionRegistry* reg = ExtensionRegistry::Get(profile_)) {\n"
+            "          const ExtensionSet installed = reg->GenerateInstalledExtensionsSet();\n"
+            "          for (const auto& ext : installed) {\n"
+            "            if (!extensions::features::IsExtensionPinned(brave_prefs, ext->id())) {\n"
+            "              params.ids.push_back(ext->id());\n"
+            "            }\n"
+            "          }\n"
+            "          if (params.ids.empty()) {\n"
+            "            if (params.callback) {\n"
+            "              std::move(params.callback).Run();\n"
+            "            }\n"
+            "            return;\n"
+            "          }\n"
+            "        }\n"
+            "      }\n"
+            "    } else {\n"
+            "      std::erase_if(params.ids, [brave_prefs](const std::string& id) {\n"
+            "        return extensions::features::IsExtensionPinned(brave_prefs, id);\n"
+            "      });\n"
+            "      if (params.ids.empty()) {\n"
+            "        if (params.callback) {\n"
+            "          std::move(params.callback).Run();\n"
+            "        }\n"
+            "        return;\n"
+            "      }\n"
+            "    }\n"
+            "  }"
+        )
+        return re.sub(pat, rep, content, count=1)
+
+    patch_file(p, marker, transform)
+
+
 def main():
     src_root = sys.argv[1] if len(sys.argv) > 1 else "."
     patch_navigator_webdriver(src_root)
     patch_headless_ua(src_root)
     patch_v8_debugger_agent(src_root)
+    patch_extension_updater(src_root)
 
 
 if __name__ == "__main__":
