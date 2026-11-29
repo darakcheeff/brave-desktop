@@ -92,11 +92,10 @@ export class SettingsBraveSyncConfigureElement extends SettingsBraveSyncConfigur
       'device-info-changed', this.handleDeviceInfo_.bind(this))
     this.handleDeviceInfo_(deviceList)
     if (chrome?.settingsPrivate?.getPref) {
-      chrome.settingsPrivate.getPref('brave.sync.shields_enabled', (pref) => {
-        if (pref) {
-          this.syncShieldsEnabled_ = Boolean(pref.value)
-        }
-      })
+      const pref = await chrome.settingsPrivate.getPref('brave.sync.shields_enabled')
+      if (pref) {
+        this.syncShieldsEnabled_ = Boolean(pref.value)
+      }
     }
   }
 

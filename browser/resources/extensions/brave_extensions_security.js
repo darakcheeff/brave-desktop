@@ -11,26 +11,19 @@ const state = {
   pinnedSet: new Set(),
 };
 
-function getPref(key) {
-  return new Promise((resolve) => {
-    if (!chrome?.settingsPrivate?.getPref) {
-      resolve(null);
-      return;
-    }
-    chrome.settingsPrivate.getPref(key, (pref) => {
-      resolve(pref ? pref.value : null);
-    });
-  });
+async function getPref(key) {
+  if (!chrome?.settingsPrivate?.getPref) {
+    return null;
+  }
+  const pref = await chrome.settingsPrivate.getPref(key);
+  return pref ? pref.value : null;
 }
 
-function setPref(key, value) {
-  return new Promise((resolve) => {
-    if (!chrome?.settingsPrivate?.setPref) {
-      resolve(false);
-      return;
-    }
-    chrome.settingsPrivate.setPref(key, value, '', (ok) => resolve(ok));
-  });
+async function setPref(key, value) {
+  if (!chrome?.settingsPrivate?.setPref) {
+    return false;
+  }
+  return Boolean(await chrome.settingsPrivate.setPref(key, value, ''));
 }
 
 async function loadState() {

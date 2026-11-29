@@ -54,25 +54,25 @@ export class SettingsBraveAiAutomationPageElement extends
     this.loadPrefs_();
   }
 
-  private loadPrefs_() {
+  private async loadPrefs_() {
     if (!chrome?.settingsPrivate?.getPref) {
       return;
     }
-    chrome.settingsPrivate.getPref(PREF_MCP_ENABLED, (p) => {
-      if (p) this.mcpEnabled_ = Boolean(p.value);
-    });
-    chrome.settingsPrivate.getPref(PREF_MCP_PORT, (p) => {
-      if (p) this.mcpPort_ = String(p.value);
-    });
-    chrome.settingsPrivate.getPref(PREF_MCP_TOKEN, (p) => {
-      if (p) this.mcpToken_ = String(p.value || '');
-    });
-    chrome.settingsPrivate.getPref(PREF_STEALTH_CDP, (p) => {
-      if (p) this.stealthCdpEnabled_ = Boolean(p.value);
-    });
-    chrome.settingsPrivate.getPref(PREF_IGNORE_DEBUGGER, (p) => {
-      if (p) this.ignoreDebuggerEnabled_ = Boolean(p.value);
-    });
+    const [mcpEnabled, mcpPort, mcpToken, stealthCdp, ignoreDebugger] =
+        await Promise.all([
+          chrome.settingsPrivate.getPref(PREF_MCP_ENABLED),
+          chrome.settingsPrivate.getPref(PREF_MCP_PORT),
+          chrome.settingsPrivate.getPref(PREF_MCP_TOKEN),
+          chrome.settingsPrivate.getPref(PREF_STEALTH_CDP),
+          chrome.settingsPrivate.getPref(PREF_IGNORE_DEBUGGER),
+        ]);
+    if (mcpEnabled) this.mcpEnabled_ = Boolean(mcpEnabled.value);
+    if (mcpPort) this.mcpPort_ = String(mcpPort.value);
+    if (mcpToken) this.mcpToken_ = String(mcpToken.value || '');
+    if (stealthCdp) this.stealthCdpEnabled_ = Boolean(stealthCdp.value);
+    if (ignoreDebugger) {
+      this.ignoreDebuggerEnabled_ = Boolean(ignoreDebugger.value);
+    }
   }
 
   private onMcpEnabledChanged_(e: CustomEvent<boolean>) {
