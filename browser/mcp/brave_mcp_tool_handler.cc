@@ -170,7 +170,7 @@ void BraveMcpToolHandler::HandleNavigate(
   bool new_tab = args.FindBool("new_tab").value_or(false);
   if (new_tab) {
     content::WebContents* wc = browser->OpenGURL(
-        url, ui::mojom::WindowOpenDisposition::NEW_FOREGROUND_TAB);
+        url, WindowOpenDisposition::kNewForegroundTab);
     if (!wc) {
       std::move(callback).Run(false, base::Value("Failed to open new tab"));
       return;
@@ -521,7 +521,7 @@ void BraveMcpToolHandler::HandleTabManagement(
       }
     }
     content::WebContents* wc = browser->OpenGURL(
-        url, ui::mojom::WindowOpenDisposition::NEW_FOREGROUND_TAB);
+        url, WindowOpenDisposition::kNewForegroundTab);
     if (!wc) {
       std::move(callback).Run(false, base::Value("Failed to create tab"));
       return;
