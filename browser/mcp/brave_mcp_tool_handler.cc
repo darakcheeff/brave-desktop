@@ -12,6 +12,7 @@
 #include "base/base64.h"
 #include "base/functional/bind.h"
 #include "base/json/json_writer.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
@@ -23,6 +24,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
 #include "components/sessions/content/session_tab_helper.h"
+#include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host.h"
@@ -32,7 +34,7 @@
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/common/input/web_mouse_event.h"
 #include "third_party/skia/include/core/SkBitmap.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/gfx/codec/jpeg_codec.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
@@ -167,8 +169,8 @@ void BraveMcpToolHandler::HandleNavigate(
 
   bool new_tab = args.FindBool("new_tab").value_or(false);
   if (new_tab) {
-    content::WebContents* wc =
-        browser->OpenGURL(url, WindowOpenDisposition::NEW_FOREGROUND_TAB);
+    content::WebContents* wc = browser->OpenGURL(
+        url, ui::mojom::WindowOpenDisposition::NEW_FOREGROUND_TAB);
     if (!wc) {
       std::move(callback).Run(false, base::Value("Failed to open new tab"));
       return;
@@ -241,7 +243,6 @@ void BraveMcpToolHandler::HandleGetDom(
       {JsQuoted(mode), JsQuoted(selector)}, nullptr);
 
   content::RenderFrameHost* rfh = wc->GetPrimaryMainFrame();
-  rfh->AllowJavaScriptExecutionForTesting();
   rfh->ExecuteJavaScriptInIsolatedWorld(
       base::UTF8ToUTF16(script),
       base::BindOnce(
@@ -293,7 +294,6 @@ void BraveMcpToolHandler::HandleClick(
       {JsQuoted(*selector)}, nullptr);
 
   content::RenderFrameHost* rfh = wc->GetPrimaryMainFrame();
-  rfh->AllowJavaScriptExecutionForTesting();
   rfh->ExecuteJavaScriptInIsolatedWorld(
       base::UTF8ToUTF16(script),
       base::BindOnce(
@@ -378,7 +378,6 @@ void BraveMcpToolHandler::HandleType(
           })($1))JS",
           {JsQuoted(*selector)}, nullptr);
       content::RenderFrameHost* rfh = wc->GetPrimaryMainFrame();
-      rfh->AllowJavaScriptExecutionForTesting();
       rfh->ExecuteJavaScriptInIsolatedWorld(
           base::UTF8ToUTF16(focus_script),
           base::BindOnce(
@@ -459,7 +458,7 @@ void BraveMcpToolHandler::HandleScreenshot(
 
   int quality = std::clamp(args.FindInt("quality").value_or(80), 10, 100);
   view->CopyFromSurface(
-      gfx::Rect(), gfx::Size(),
+      gfx::Rect(), gfx::Size(), base::TimeDelta(),
       base::BindOnce(
           [](int q, BraveMcpServer::ToolResultCallback cb,
              const content::CopyFromSurfaceResult& result) {
@@ -521,8 +520,8 @@ void BraveMcpToolHandler::HandleTabManagement(
         url = GURL(*u);
       }
     }
-    content::WebContents* wc =
-        browser->OpenGURL(url, WindowOpenDisposition::NEW_FOREGROUND_TAB);
+    content::WebContents* wc = browser->OpenGURL(
+        url, ui::mojom::WindowOpenDisposition::NEW_FOREGROUND_TAB);
     if (!wc) {
       std::move(callback).Run(false, base::Value("Failed to create tab"));
       return;
@@ -580,7 +579,6 @@ void BraveMcpToolHandler::HandleEvaluateScript(
   }
 
   content::RenderFrameHost* rfh = wc->GetPrimaryMainFrame();
-  rfh->AllowJavaScriptExecutionForTesting();
   rfh->ExecuteJavaScriptInIsolatedWorld(
       base::UTF8ToUTF16(*script),
       base::BindOnce(

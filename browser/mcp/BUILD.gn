@@ -37,6 +37,7 @@ source_set("mcp") {
       "//components/keyed_service/core",
       "//components/prefs",
       "//components/sessions",
+      "//components/viz/common",
       "//content/public/browser",
       "//content/public/common",
       "//third_party/blink/public/common",
