@@ -13,7 +13,7 @@
 #include "base/values.h"
 #include "brave/browser/mcp/brave_mcp_server.h"
 
-class Browser;
+class BrowserWindowInterface;
 class Profile;
 
 namespace content {
@@ -39,7 +39,7 @@ class BraveMcpToolHandler {
   base::DictValue GetStatus() const;
 
  private:
-  Browser* FindTargetBrowser() const;
+  BrowserWindowInterface* FindTargetBrowser() const;
   content::WebContents* GetActiveWebContents() const;
 
   void HandleNavigate(base::DictValue args,

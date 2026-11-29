@@ -40,6 +40,7 @@ source_set("mcp") {
       "//content/public/common",
       "//third_party/blink/public/common",
       "//skia",
+      "//ui/base",
       "//ui/gfx",
       "//ui/gfx/codec",
       "//url",

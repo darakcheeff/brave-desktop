@@ -17,10 +17,9 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "chrome/browser/profiles/profile.h"
-#include "chrome/browser/ui/browser.h"
-#include "chrome/browser/ui/browser_finder.h"
-#include "chrome/browser/ui/browser_list.h"
-#include "chrome/browser/ui/browser_tabstrip.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+#include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
 #include "components/sessions/content/session_tab_helper.h"
@@ -33,6 +32,7 @@
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/common/input/web_mouse_event.h"
 #include "third_party/skia/include/core/SkBitmap.h"
+#include "ui/base/window_open_disposition.h"
 #include "ui/gfx/codec/jpeg_codec.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
@@ -82,35 +82,39 @@ BraveMcpToolHandler::BraveMcpToolHandler(Profile* profile)
 
 BraveMcpToolHandler::~BraveMcpToolHandler() = default;
 
-Browser* BraveMcpToolHandler::FindTargetBrowser() const {
+BrowserWindowInterface* BraveMcpToolHandler::FindTargetBrowser() const {
   if (!profile_) {
     return nullptr;
   }
-  if (Browser* last = chrome::FindLastActiveWithProfile(profile_)) {
-    return last;
-  }
-  for (Browser* browser : *BrowserList::GetInstance()) {
-    if (browser && browser->profile() == profile_) {
+  BrowserWindowInterface* fallback = nullptr;
+  for (BrowserWindowInterface* browser : GetAllBrowserWindowInterfaces()) {
+    if (!browser || browser->GetProfile() != profile_) {
+      continue;
+    }
+    if (browser->IsActive()) {
       return browser;
     }
+    if (!fallback) {
+      fallback = browser;
+    }
   }
-  return nullptr;
+  return fallback;
 }
 
 content::WebContents* BraveMcpToolHandler::GetActiveWebContents() const {
-  Browser* browser = FindTargetBrowser();
-  if (!browser || !browser->tab_strip_model()) {
+  BrowserWindowInterface* browser = FindTargetBrowser();
+  if (!browser || !browser->GetTabStripModel()) {
     return nullptr;
   }
-  return browser->tab_strip_model()->GetActiveWebContents();
+  return browser->GetTabStripModel()->GetActiveWebContents();
 }
 
 base::DictValue BraveMcpToolHandler::GetStatus() const {
   base::DictValue status;
   int tab_count = 0;
-  if (Browser* browser = FindTargetBrowser()) {
-    if (browser->tab_strip_model()) {
-      tab_count = browser->tab_strip_model()->count();
+  if (BrowserWindowInterface* browser = FindTargetBrowser()) {
+    if (browser->GetTabStripModel()) {
+      tab_count = browser->GetTabStripModel()->count();
     }
   }
   status.Set("tabs", tab_count);
@@ -155,7 +159,7 @@ void BraveMcpToolHandler::HandleNavigate(
     return;
   }
 
-  Browser* browser = FindTargetBrowser();
+  BrowserWindowInterface* browser = FindTargetBrowser();
   if (!browser) {
     std::move(callback).Run(false, base::Value("No active browser window"));
     return;
@@ -163,8 +167,8 @@ void BraveMcpToolHandler::HandleNavigate(
 
   bool new_tab = args.FindBool("new_tab").value_or(false);
   if (new_tab) {
-    content::WebContents* wc = chrome::AddAndReturnTabAt(
-        browser, url, -1, /*foreground=*/true);
+    content::WebContents* wc =
+        browser->OpenGURL(url, WindowOpenDisposition::NEW_FOREGROUND_TAB);
     if (!wc) {
       std::move(callback).Run(false, base::Value("Failed to open new tab"));
       return;
@@ -484,12 +488,12 @@ void BraveMcpToolHandler::HandleTabManagement(
     return;
   }
 
-  Browser* browser = FindTargetBrowser();
-  if (!browser || !browser->tab_strip_model()) {
+  BrowserWindowInterface* browser = FindTargetBrowser();
+  if (!browser || !browser->GetTabStripModel()) {
     std::move(callback).Run(false, base::Value("No active browser window"));
     return;
   }
-  TabStripModel* model = browser->tab_strip_model();
+  TabStripModel* model = browser->GetTabStripModel();
 
   if (*action == "list") {
     base::ListValue tabs;
@@ -518,7 +522,7 @@ void BraveMcpToolHandler::HandleTabManagement(
       }
     }
     content::WebContents* wc =
-        chrome::AddAndReturnTabAt(browser, url, -1, /*foreground=*/true);
+        browser->OpenGURL(url, WindowOpenDisposition::NEW_FOREGROUND_TAB);
     if (!wc) {
       std::move(callback).Run(false, base::Value("Failed to create tab"));
       return;
