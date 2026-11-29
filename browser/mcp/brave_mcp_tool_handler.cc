@@ -28,7 +28,7 @@
 #include "content/public/browser/render_widget_host.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
-#include "content/public/common/input/native_web_keyboard_event.h"
+#include "components/input/native_web_keyboard_event.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/common/input/web_mouse_event.h"
 #include "third_party/skia/include/core/SkBitmap.h"
@@ -431,7 +431,7 @@ void BraveMcpToolHandler::TypeNextChar(
   }
 
   char16_t ch = utf16[index];
-  content::NativeWebKeyboardEvent char_event(
+  input::NativeWebKeyboardEvent char_event(
       blink::WebInputEvent::Type::kChar, blink::WebInputEvent::kNoModifiers,
       base::TimeTicks::Now());
   char_event.text[0] = ch;
