@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "brave/browser/extensions/updater/features.h"
+#include "chrome/browser/profiles/profile.h"
 #include "components/prefs/pref_service.h"
 #include "extensions/browser/extension_registry.h"
 
@@ -17,18 +18,19 @@
 namespace extensions {
 
 void ExtensionUpdater::CheckNow(CheckParams params) {
-  if (pref_service_) {
-    if (params.ids.empty() && profile_) {
+  PrefService* prefs = profile_ ? profile_->GetPrefs() : nullptr;
+  if (prefs) {
+    if (params.ids.empty()) {
       // When ids is empty, Chromium checks all installed extensions.
       // If any extension is pinned, expand ids explicitly to non-pinned ones.
       const base::ListValue& pinned_list =
-          pref_service_->GetList(features::kBravePinnedExtensionsList);
+          prefs->GetList(features::kBravePinnedExtensionsList);
       if (!pinned_list.empty()) {
         if (ExtensionRegistry* registry = ExtensionRegistry::Get(profile_)) {
           const ExtensionSet installed =
               registry->GenerateInstalledExtensionsSet();
           for (const auto& ext : installed) {
-            if (!features::IsExtensionPinned(pref_service_, ext->id())) {
+            if (!features::IsExtensionPinned(prefs, ext->id())) {
               params.ids.push_back(ext->id());
             }
           }
@@ -40,9 +42,9 @@ void ExtensionUpdater::CheckNow(CheckParams params) {
           }
         }
       }
-    } else if (!params.ids.empty()) {
-      std::erase_if(params.ids, [this](const std::string& id) {
-        return features::IsExtensionPinned(pref_service_, id);
+    } else {
+      std::erase_if(params.ids, [prefs](const std::string& id) {
+        return features::IsExtensionPinned(prefs, id);
       });
       if (params.ids.empty()) {
         if (params.callback) {

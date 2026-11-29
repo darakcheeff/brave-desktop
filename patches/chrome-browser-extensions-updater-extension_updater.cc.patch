@@ -8,7 +8,7 @@ index fd6684c9250831d33fbae85a3473255a83b9bbb8..b8a378d8898119efb29a69ca924b86b6
    // Check soon, and set up the first delayed check.
 -  if (!g_skip_scheduled_checks_for_tests) {
 +  if (!g_skip_scheduled_checks_for_tests &&
-+      extensions::features::IsAutoUpdateEnabled(pref_service_)) {
++      extensions::features::IsAutoUpdateEnabled(profile_ ? profile_->GetPrefs() : nullptr)) {
      CheckSoon();
      ScheduleNextCheck();
    }
@@ -16,7 +16,7 @@ index fd6684c9250831d33fbae85a3473255a83b9bbb8..b8a378d8898119efb29a69ca924b86b6
  }
  
  void ExtensionUpdater::NextCheck() {
-+  if (!extensions::features::IsAutoUpdateEnabled(pref_service_)) return;
++  if (!extensions::features::IsAutoUpdateEnabled(profile_ ? profile_->GetPrefs() : nullptr)) return;
    if (!alive_) {
      return;
    }
