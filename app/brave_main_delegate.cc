@@ -130,6 +130,14 @@ void BraveMainDelegate::AppendCommandLineOptions() {
 
   command_line->AppendSwitchASCII(switches::kLsoUrl, kDummyUrl);
 
+#if BUILDFLAG(IS_LINUX)
+  if (!command_line->HasSwitch("use-gl") &&
+      !command_line->HasSwitch("use-angle")) {
+    command_line->AppendSwitchASCII("use-gl", "angle");
+    command_line->AppendSwitchASCII("use-angle", "gl");
+  }
+#endif
+
   variations::AppendBraveCommandLineOptions(*command_line);
 }
 
