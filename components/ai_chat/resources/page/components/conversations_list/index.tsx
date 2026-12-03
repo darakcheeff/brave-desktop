@@ -79,6 +79,9 @@ interface ItemState {
   // was started from outside the list), the main list item is used.
   editingItemKey: string | undefined
   setEditingItemKey: (key: string | undefined) => void
+  isSelectionMode: boolean
+  selectedIds: Set<string>
+  toggleSelected: (uuid: string) => void
 }
 
 interface ConversationsListProps {
@@ -148,6 +151,11 @@ function ConversationItem(props: ConversationItemProps) {
           isOptionsMenuOpen && styles.isOptionsMenuOpen,
         )}
         onClick={(e) => {
+          if (itemState.isSelectionMode) {
+            e.preventDefault()
+            itemState.toggleSelected(uuid)
+            return
+          }
           if (isEditing) {
             e.preventDefault()
             return
@@ -158,6 +166,16 @@ function ConversationItem(props: ConversationItemProps) {
         href={`/${uuid}`}
       >
         <div className={styles.displayTitle}>
+          {itemState.isSelectionMode && (
+            <input
+              type='checkbox'
+              className={styles.selectionCheckbox}
+              checked={itemState.selectedIds.has(uuid)}
+              data-testid='conversation-select-checkbox'
+              onClick={(e) => e.stopPropagation()}
+              onChange={() => itemState.toggleSelected(uuid)}
+            />
+          )}
           <div className={styles.displayTitleContent}>
             <div
               className={styles.text}
@@ -393,12 +411,29 @@ export default function ConversationsList(props: ConversationsListProps) {
   const [filterText, setFilterText] = React.useState('')
   const [openOptionsMenuKey, setOpenOptionsMenuKey] = React.useState<string>()
   const [editingItemKey, setEditingItemKey] = React.useState<string>()
+  const [isSelectionMode, setIsSelectionMode] = React.useState(false)
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set())
+
+  const toggleSelected = React.useCallback((uuid: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(uuid)) {
+        next.delete(uuid)
+      } else {
+        next.add(uuid)
+      }
+      return next
+    })
+  }, [])
 
   const itemState: ItemState = {
     openOptionsMenuKey,
     setOpenOptionsMenuKey,
     editingItemKey,
     setEditingItemKey,
+    isSelectionMode,
+    selectedIds,
+    toggleSelected,
   }
 
   const startedNonTemporaryConversations = aiChatContext.conversations.filter(
@@ -455,6 +490,74 @@ export default function ConversationsList(props: ConversationsListProps) {
                 <Icon name='close' />
               </Button>
             </Input>
+          )}
+          {startedNonTemporaryConversations.length > 0 && (
+            <div className={styles.bulkToolbar}>
+              <Button
+                kind='plain-faint'
+                size='tiny'
+                data-testid='toggle-selection-mode'
+                onClick={() => {
+                  setIsSelectionMode((prev) => {
+                    if (prev) {
+                      setSelectedIds(new Set())
+                    }
+                    return !prev
+                  })
+                }}
+              >
+                <Icon
+                  slot='icon-before'
+                  name={isSelectionMode ? 'close' : 'check-circle-outline'}
+                />
+                {isSelectionMode ? 'Cancel' : 'Select'}
+              </Button>
+              {isSelectionMode && (
+                <div className={styles.bulkToolbarActions}>
+                  <Button
+                    kind='plain-faint'
+                    size='tiny'
+                    data-testid='select-all-conversations'
+                    onClick={() => {
+                      const allSelected =
+                        filteredConversations.length > 0 &&
+                        filteredConversations.every((c) => selectedIds.has(c.uuid))
+                      if (allSelected) {
+                        setSelectedIds(new Set())
+                      } else {
+                        setSelectedIds(
+                          new Set(filteredConversations.map((c) => c.uuid)),
+                        )
+                      }
+                    }}
+                  >
+                    {filteredConversations.length > 0 &&
+                    filteredConversations.every((c) => selectedIds.has(c.uuid))
+                      ? 'None'
+                      : 'All'}
+                  </Button>
+                  <Button
+                    kind='filled'
+                    size='tiny'
+                    isDisabled={selectedIds.size === 0}
+                    data-testid='delete-selected-conversations'
+                    onClick={() => {
+                      for (const id of selectedIds) {
+                        aiChatContext.api.service.deleteConversation(id)
+                      }
+                      setSelectedIds(new Set())
+                      setIsSelectionMode(false)
+                    }}
+                  >
+                    <Icon
+                      slot='icon-before'
+                      name='trash'
+                    />
+                    Delete ({selectedIds.size})
+                  </Button>
+                </div>
+              )}
+            </div>
           )}
           {/* Hidden while filtering, as the filter applies to the main list */}
           {!filterText && recentWorkspaces.length > 0 && (

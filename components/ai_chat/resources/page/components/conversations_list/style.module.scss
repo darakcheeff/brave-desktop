@@ -248,6 +248,30 @@
 
 .simpleInput {
   outline: 0;
+}
+
+.bulkToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+
+.bulkToolbarActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.selectionCheckbox {
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  flex-shrink: 0;
+  cursor: pointer;
+  accent-color: var(--leo-color-button-background);
+}
   border-radius: 4px;
   border: 1px solid var(--leo-color-icon-interactive);
   padding: 0 4px;
