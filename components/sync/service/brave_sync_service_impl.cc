@@ -177,6 +177,12 @@ bool BraveSyncServiceImpl::SetSeedForTesting(const std::string& seed) {
 void BraveSyncServiceImpl::Initialize(
     DataTypeController::TypeVector controllers) {
   base::AutoReset<bool> is_initializing_resetter(&is_initializing_, true);
+  if (sync_service_impl_delegate_) {
+    if (auto ai_chat_controller =
+            sync_service_impl_delegate_->CreateAIChatDataTypeController()) {
+      controllers.push_back(std::move(ai_chat_controller));
+    }
+  }
   SyncServiceImpl::Initialize(std::move(controllers));
   if (!user_settings_->IsInitialSyncFeatureSetupComplete()) {
     base::UmaHistogramExactLinear("Brave.Sync.Status.2", 0, 3);

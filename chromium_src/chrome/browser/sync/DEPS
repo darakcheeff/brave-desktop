@@ -1,3 +1,5 @@
 include_rules = [
+  "+brave/browser/ai_chat",
+  "+brave/components/ai_chat/core/common/buildflags",
   "+brave/components/sync/service",
 ]

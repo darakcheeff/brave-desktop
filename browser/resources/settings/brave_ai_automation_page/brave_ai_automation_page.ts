@@ -5,7 +5,7 @@
 
 import 'chrome://resources/cr_elements/cr_button/cr_button.js';
 import 'chrome://resources/cr_elements/cr_input/cr_input.js';
-import '../controls/settings_toggle_button.js';
+import 'chrome://resources/cr_elements/cr_toggle/cr_toggle.js';
 import '../settings_page/settings_section.js';
 import '../settings_shared.css.js';
 
@@ -13,8 +13,17 @@ import {PolymerElement} from 'chrome://resources/polymer/v3_0/polymer/polymer_bu
 import {I18nMixin} from 'chrome://resources/cr_elements/i18n_mixin.js';
 import {getTemplate} from './brave_ai_automation_page.html.js';
 
+const PREF_MCP_ENABLED = 'brave.ai_automation.mcp_enabled';
 const PREF_MCP_PORT = 'brave.ai_automation.mcp_port';
 const PREF_MCP_TOKEN = 'brave.ai_automation.mcp_token';
+const PREF_STEALTH_CDP = 'brave.ai_automation.stealth_cdp_enabled';
+const PREF_IGNORE_DEBUGGER = 'brave.devtools.ignore_page_debugger';
+
+const TOGGLE_PREF_MAP: Record<string, string> = {
+  mcpEnabled_: PREF_MCP_ENABLED,
+  stealthCdp_: PREF_STEALTH_CDP,
+  ignoreDebugger_: PREF_IGNORE_DEBUGGER,
+};
 
 const SettingsBraveAiAutomationPageBase = I18nMixin(PolymerElement);
 
@@ -30,14 +39,20 @@ export class SettingsBraveAiAutomationPageElement extends
 
   static get properties() {
     return {
+      mcpEnabled_: {type: Boolean, value: false},
       mcpPort_: {type: String, value: '8765'},
       mcpToken_: {type: String, value: ''},
+      stealthCdp_: {type: Boolean, value: true},
+      ignoreDebugger_: {type: Boolean, value: false},
       copiedStatus_: {type: String, value: ''},
     };
   }
 
+  private declare mcpEnabled_: boolean;
   private declare mcpPort_: string;
   private declare mcpToken_: string;
+  private declare stealthCdp_: boolean;
+  private declare ignoreDebugger_: boolean;
   private declare copiedStatus_: string;
 
   override connectedCallback() {
@@ -49,13 +64,31 @@ export class SettingsBraveAiAutomationPageElement extends
     if (!chrome?.settingsPrivate?.getPref) {
       return;
     }
-    const [mcpPort, mcpToken] =
+    const [mcpEnabled, mcpPort, mcpToken, stealthCdp, ignoreDebugger] =
         await Promise.all([
+          chrome.settingsPrivate.getPref(PREF_MCP_ENABLED),
           chrome.settingsPrivate.getPref(PREF_MCP_PORT),
           chrome.settingsPrivate.getPref(PREF_MCP_TOKEN),
+          chrome.settingsPrivate.getPref(PREF_STEALTH_CDP),
+          chrome.settingsPrivate.getPref(PREF_IGNORE_DEBUGGER),
         ]);
+    if (mcpEnabled) this.mcpEnabled_ = Boolean(mcpEnabled.value);
     if (mcpPort) this.mcpPort_ = String(mcpPort.value);
     if (mcpToken) this.mcpToken_ = String(mcpToken.value || '');
+    if (stealthCdp) this.stealthCdp_ = Boolean(stealthCdp.value);
+    if (ignoreDebugger) this.ignoreDebugger_ = Boolean(ignoreDebugger.value);
+  }
+
+  private onToggleChanged_(e: Event) {
+    const target = e.currentTarget as HTMLElement & {checked: boolean};
+    const prop = target.dataset['prop'];
+    const prefKey = prop ? TOGGLE_PREF_MAP[prop] : undefined;
+    if (!prop || !prefKey) {
+      return;
+    }
+    const checked = Boolean(target.checked);
+    (this as unknown as Record<string, boolean>)[prop] = checked;
+    chrome.settingsPrivate?.setPref(prefKey, checked);
   }
 
   private onMcpPortChanged_() {

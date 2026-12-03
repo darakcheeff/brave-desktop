@@ -3,6 +3,8 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this file,
 # You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import("//brave/components/ai_chat/core/common/buildflags/buildflags.gni")
+
 source_set("sync") {
   sources = [
     "brave_sync_service_impl_delegate.cc",
@@ -11,10 +13,17 @@ source_set("sync") {
 
   deps = [
     "//base",
+    "//brave/components/ai_chat/core/common/buildflags",
     "//components/history/core/browser",
     "//components/sync/service",
     "//components/sync_device_info",
   ]
+  if (enable_ai_chat) {
+    deps += [
+      "//brave/components/ai_chat/core/browser",
+      "//brave/components/ai_chat/core/common",
+    ]
+  }
 }
 
 if (!is_ios) {

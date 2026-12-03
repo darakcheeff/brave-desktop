@@ -27,12 +27,18 @@
 </style>
 
 <settings-section page-title="$i18n{braveAiAutomationTitle}" section="aiAutomation">
-  <settings-toggle-button id="mcpEnabledToggle"
-      class="cr-row first"
-      pref-key="brave.ai_automation.mcp_enabled"
-      label="$i18n{braveAiAutomationMcpEnabled}"
-      sub-label="$i18n{braveAiAutomationMcpEnabledDesc}">
-  </settings-toggle-button>
+  <div class="cr-row first">
+    <div class="flex cr-padded-text">
+      <div class="label">$i18n{braveAiAutomationMcpEnabled}</div>
+      <div class="secondary">$i18n{braveAiAutomationMcpEnabledDesc}</div>
+    </div>
+    <cr-toggle id="mcpEnabledToggle"
+        checked="[[mcpEnabled_]]"
+        on-change="onToggleChanged_"
+        data-prop="mcpEnabled_"
+        aria-label="$i18n{braveAiAutomationMcpEnabled}">
+    </cr-toggle>
+  </div>
 
   <div class="mcp-row">
     <div class="flex cr-padded-text">
@@ -73,17 +79,29 @@
     </span>
   </div>
 
-  <settings-toggle-button id="stealthCdpToggle"
-      class="cr-row hr"
-      pref-key="brave.ai_automation.stealth_cdp_enabled"
-      label="$i18n{braveAiAutomationStealthCdp}"
-      sub-label="$i18n{braveAiAutomationStealthCdpDesc}">
-  </settings-toggle-button>
+  <div class="cr-row hr">
+    <div class="flex cr-padded-text">
+      <div class="label">$i18n{braveAiAutomationStealthCdp}</div>
+      <div class="secondary">$i18n{braveAiAutomationStealthCdpDesc}</div>
+    </div>
+    <cr-toggle id="stealthCdpToggle"
+        checked="[[stealthCdp_]]"
+        on-change="onToggleChanged_"
+        data-prop="stealthCdp_"
+        aria-label="$i18n{braveAiAutomationStealthCdp}">
+    </cr-toggle>
+  </div>
 
-  <settings-toggle-button id="ignoreDebuggerToggle"
-      class="cr-row hr"
-      pref-key="brave.devtools.ignore_page_debugger"
-      label="$i18n{braveAiAutomationIgnoreDebugger}"
-      sub-label="$i18n{braveAiAutomationIgnoreDebuggerDesc}">
-  </settings-toggle-button>
+  <div class="cr-row hr">
+    <div class="flex cr-padded-text">
+      <div class="label">$i18n{braveAiAutomationIgnoreDebugger}</div>
+      <div class="secondary">$i18n{braveAiAutomationIgnoreDebuggerDesc}</div>
+    </div>
+    <cr-toggle id="ignoreDebuggerToggle"
+        checked="[[ignoreDebugger_]]"
+        on-change="onToggleChanged_"
+        data-prop="ignoreDebugger_"
+        aria-label="$i18n{braveAiAutomationIgnoreDebugger}">
+    </cr-toggle>
+  </div>
 </settings-section>

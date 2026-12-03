@@ -12,19 +12,29 @@
 #include "base/functional/callback_helpers.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "brave/components/ai_chat/core/common/buildflags/buildflags.h"
 #include "brave/components/sync/service/brave_sync_service_impl.h"
 #include "components/history/core/browser/history_service.h"
+#include "components/sync/base/data_type.h"
+#include "components/sync/service/data_type_controller.h"
 #include "components/sync_device_info/device_info_sync_service.h"
 #include "components/sync_device_info/device_info_tracker.h"
 #include "components/sync_device_info/local_device_info_provider.h"
+
+#if BUILDFLAG(ENABLE_AI_CHAT)
+#include "brave/components/ai_chat/core/browser/ai_chat_service.h"
+#include "brave/components/ai_chat/core/common/features.h"
+#endif  // BUILDFLAG(ENABLE_AI_CHAT)
 
 namespace syncer {
 
 BraveSyncServiceImplDelegate::BraveSyncServiceImplDelegate(
     DeviceInfoSyncService* device_info_sync_service,
-    history::HistoryService* history_service)
+    history::HistoryService* history_service,
+    ai_chat::AIChatService* ai_chat_service)
     : device_info_sync_service_(device_info_sync_service),
       history_service_(history_service),
+      ai_chat_service_(ai_chat_service),
       weak_ptr_factory_(this) {
   DCHECK(device_info_sync_service_);
 
@@ -118,6 +128,25 @@ void BraveSyncServiceImplDelegate::GetKnownToSyncHistoryCount(
             std::pair(known_to_sync.success, known_to_sync.count));
       },
       std::move(callback)));
+}
+
+std::unique_ptr<DataTypeController>
+BraveSyncServiceImplDelegate::CreateAIChatDataTypeController() {
+#if BUILDFLAG(ENABLE_AI_CHAT)
+  if (!ai_chat_service_ || !ai_chat::features::IsBraveSyncAIChatEnabled()) {
+    return nullptr;
+  }
+  auto full_delegate = ai_chat_service_->CreateSyncControllerDelegate();
+  auto transport_delegate = ai_chat_service_->CreateSyncControllerDelegate();
+  if (!full_delegate) {
+    return nullptr;
+  }
+  return std::make_unique<DataTypeController>(
+      AI_CHAT_CONVERSATION, std::move(full_delegate),
+      std::move(transport_delegate));
+#else
+  return nullptr;
+#endif  // BUILDFLAG(ENABLE_AI_CHAT)
 }
 
 }  // namespace syncer
