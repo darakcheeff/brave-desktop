@@ -13,11 +13,8 @@ import {PolymerElement} from 'chrome://resources/polymer/v3_0/polymer/polymer_bu
 import {I18nMixin} from 'chrome://resources/cr_elements/i18n_mixin.js';
 import {getTemplate} from './brave_ai_automation_page.html.js';
 
-const PREF_MCP_ENABLED = 'brave.ai_automation.mcp_enabled';
 const PREF_MCP_PORT = 'brave.ai_automation.mcp_port';
 const PREF_MCP_TOKEN = 'brave.ai_automation.mcp_token';
-const PREF_STEALTH_CDP = 'brave.ai_automation.stealth_cdp_enabled';
-const PREF_IGNORE_DEBUGGER = 'brave.devtools.ignore_page_debugger';
 
 const SettingsBraveAiAutomationPageBase = I18nMixin(PolymerElement);
 
@@ -33,20 +30,14 @@ export class SettingsBraveAiAutomationPageElement extends
 
   static get properties() {
     return {
-      mcpEnabled_: {type: Boolean, value: false},
       mcpPort_: {type: String, value: '8765'},
       mcpToken_: {type: String, value: ''},
-      stealthCdpEnabled_: {type: Boolean, value: true},
-      ignoreDebuggerEnabled_: {type: Boolean, value: true},
       copiedStatus_: {type: String, value: ''},
     };
   }
 
-  private declare mcpEnabled_: boolean;
   private declare mcpPort_: string;
   private declare mcpToken_: string;
-  private declare stealthCdpEnabled_: boolean;
-  private declare ignoreDebuggerEnabled_: boolean;
   private declare copiedStatus_: string;
 
   override connectedCallback() {
@@ -58,27 +49,13 @@ export class SettingsBraveAiAutomationPageElement extends
     if (!chrome?.settingsPrivate?.getPref) {
       return;
     }
-    const [mcpEnabled, mcpPort, mcpToken, stealthCdp, ignoreDebugger] =
+    const [mcpPort, mcpToken] =
         await Promise.all([
-          chrome.settingsPrivate.getPref(PREF_MCP_ENABLED),
           chrome.settingsPrivate.getPref(PREF_MCP_PORT),
           chrome.settingsPrivate.getPref(PREF_MCP_TOKEN),
-          chrome.settingsPrivate.getPref(PREF_STEALTH_CDP),
-          chrome.settingsPrivate.getPref(PREF_IGNORE_DEBUGGER),
         ]);
-    if (mcpEnabled) this.mcpEnabled_ = Boolean(mcpEnabled.value);
     if (mcpPort) this.mcpPort_ = String(mcpPort.value);
     if (mcpToken) this.mcpToken_ = String(mcpToken.value || '');
-    if (stealthCdp) this.stealthCdpEnabled_ = Boolean(stealthCdp.value);
-    if (ignoreDebugger) {
-      this.ignoreDebuggerEnabled_ = Boolean(ignoreDebugger.value);
-    }
-  }
-
-  private onMcpEnabledChanged_(e: CustomEvent<boolean>) {
-    const val = e.detail;
-    this.mcpEnabled_ = val;
-    chrome.settingsPrivate?.setPref(PREF_MCP_ENABLED, val);
   }
 
   private onMcpPortChanged_() {
@@ -114,18 +91,6 @@ export class SettingsBraveAiAutomationPageElement extends
     } catch {
       this.copiedStatus_ = '';
     }
-  }
-
-  private onStealthCdpChanged_(e: CustomEvent<boolean>) {
-    const val = e.detail;
-    this.stealthCdpEnabled_ = val;
-    chrome.settingsPrivate?.setPref(PREF_STEALTH_CDP, val);
-  }
-
-  private onIgnoreDebuggerChanged_(e: CustomEvent<boolean>) {
-    const val = e.detail;
-    this.ignoreDebuggerEnabled_ = val;
-    chrome.settingsPrivate?.setPref(PREF_IGNORE_DEBUGGER, val);
   }
 }
 

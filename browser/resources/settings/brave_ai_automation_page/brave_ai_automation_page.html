@@ -29,10 +29,9 @@
 <settings-section page-title="$i18n{braveAiAutomationTitle}" section="aiAutomation">
   <settings-toggle-button id="mcpEnabledToggle"
       class="cr-row first"
-      checked="[[mcpEnabled_]]"
+      pref-key="brave.ai_automation.mcp_enabled"
       label="$i18n{braveAiAutomationMcpEnabled}"
-      sub-label="$i18n{braveAiAutomationMcpEnabledDesc}"
-      on-settings-boolean-control-change="onMcpEnabledChanged_">
+      sub-label="$i18n{braveAiAutomationMcpEnabledDesc}">
   </settings-toggle-button>
 
   <div class="mcp-row">
@@ -76,17 +75,15 @@
 
   <settings-toggle-button id="stealthCdpToggle"
       class="cr-row hr"
-      checked="[[stealthCdpEnabled_]]"
+      pref-key="brave.ai_automation.stealth_cdp_enabled"
       label="$i18n{braveAiAutomationStealthCdp}"
-      sub-label="$i18n{braveAiAutomationStealthCdpDesc}"
-      on-settings-boolean-control-change="onStealthCdpChanged_">
+      sub-label="$i18n{braveAiAutomationStealthCdpDesc}">
   </settings-toggle-button>
 
   <settings-toggle-button id="ignoreDebuggerToggle"
       class="cr-row hr"
-      checked="[[ignoreDebuggerEnabled_]]"
+      pref-key="brave.devtools.ignore_page_debugger"
       label="$i18n{braveAiAutomationIgnoreDebugger}"
-      sub-label="$i18n{braveAiAutomationIgnoreDebuggerDesc}"
-      on-settings-boolean-control-change="onIgnoreDebuggerChanged_">
+      sub-label="$i18n{braveAiAutomationIgnoreDebuggerDesc}">
   </settings-toggle-button>
 </settings-section>
