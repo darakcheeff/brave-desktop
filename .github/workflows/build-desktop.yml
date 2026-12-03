@@ -380,15 +380,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           TAG="v-desktop-linux-x64-1.100.59-$(date +'%Y%m%d%H%M')"
-          CHECKPOINT_TAG="desktop-linux-x64-checkpoint-v1.100.59"
 
           gh release create "$TAG" dist/* \
             --title "Brave Desktop Linux x64 1.100.59" \
             --prerelease \
             --latest=false \
             --notes "Custom Brave Desktop Linux x64 build (v1.100.59 / Chromium 158) with Shields Sync, Extensions Pinning, Native MCP Server, Stealth CDP, and Leo AI."
-
-          gh release delete "$CHECKPOINT_TAG" --yes --cleanup-tag || true
 
       - name: Save Release Checkpoint (on incomplete or timeout)
         if: (always() || cancelled()) && steps.package.outputs.dist_exists != 'true'
