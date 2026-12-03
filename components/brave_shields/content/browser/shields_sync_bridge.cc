@@ -19,10 +19,14 @@
 #include "base/uuid.h"
 #include "base/values.h"
 #include "brave/components/brave_shields/core/common/pref_names.h"
+#include "components/content_settings/core/common/content_settings.h"
+#include "components/content_settings/core/common/content_settings_pattern.h"
+#include "components/content_settings/core/common/content_settings_types.h"
 #include "components/pref_registry/pref_registry_syncable.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
 #include "components/prefs/scoped_user_pref_update.h"
+#include "url/gurl.h"
 
 namespace brave_shields {
 
@@ -74,14 +78,21 @@ base::ListValue MergeListByKeyLWW(const base::ListValue& local_list,
 
 }  // namespace
 
-ShieldsSyncBridge::ShieldsSyncBridge(PrefService* profile_prefs,
-                                     PrefService* local_state,
-                                     base::RepeatingClosure on_filters_updated)
+ShieldsSyncBridge::ShieldsSyncBridge(
+    PrefService* profile_prefs,
+    PrefService* local_state,
+    base::RepeatingClosure on_filters_updated,
+    HostContentSettingsMap* host_content_settings_map)
     : profile_prefs_(profile_prefs),
       local_state_(local_state),
-      on_filters_updated_(std::move(on_filters_updated)) {
+      on_filters_updated_(std::move(on_filters_updated)),
+      host_content_settings_map_(host_content_settings_map) {
   if (!profile_prefs_ || !local_state_) {
     return;
+  }
+
+  if (host_content_settings_map_) {
+    content_settings_observation_.Observe(host_content_settings_map_);
   }
 
   profile_pref_change_registrar_.Init(profile_prefs_);
@@ -418,6 +429,7 @@ void ShieldsSyncBridge::OnRemotePayloadChanged() {
           profile_prefs_->GetList(prefs::kShieldsSyncSiteSettings);
       base::ListValue merged_sites =
           MergeSiteSettings(local_sites, *remote_sites);
+      ApplySiteSettingsToContentSettings(merged_sites);
       profile_prefs_->SetList(prefs::kShieldsSyncSiteSettings,
                               std::move(merged_sites));
     }
@@ -427,6 +439,105 @@ void ShieldsSyncBridge::OnRemotePayloadChanged() {
 
   if (filters_updated && on_filters_updated_) {
     on_filters_updated_.Run();
+  }
+}
+
+void ShieldsSyncBridge::OnContentSettingChanged(
+    const ContentSettingsPattern& primary_pattern,
+    const ContentSettingsPattern& secondary_pattern,
+    ContentSettingsTypeSet content_type_set) {
+  if (is_syncing_ || !host_content_settings_map_ || !profile_prefs_) {
+    return;
+  }
+  if (!profile_prefs_->GetBoolean(prefs::kShieldsSyncEnabled)) {
+    return;
+  }
+  if (!content_type_set.ContainsAllTypes() &&
+      !content_type_set.Contains(ContentSettingsType::BRAVE_SHIELDS) &&
+      !content_type_set.Contains(ContentSettingsType::BRAVE_FINGERPRINTING_V2) &&
+      !content_type_set.Contains(ContentSettingsType::JAVASCRIPT)) {
+    return;
+  }
+  if (!primary_pattern.IsValid()) {
+    return;
+  }
+  const std::string host = primary_pattern.GetHost();
+  if (host.empty()) {
+    return;
+  }
+  const GURL url("https://" + host);
+  if (!url.is_valid()) {
+    return;
+  }
+
+  const bool shields_enabled =
+      host_content_settings_map_->GetContentSetting(
+          url, GURL(), ContentSettingsType::BRAVE_SHIELDS) !=
+      CONTENT_SETTING_BLOCK;
+  const ContentSetting fp = host_content_settings_map_->GetContentSetting(
+      url, GURL(), ContentSettingsType::BRAVE_FINGERPRINTING_V2);
+  std::string fp_mode = "standard";
+  if (fp == CONTENT_SETTING_ALLOW) {
+    fp_mode = "allow";
+  } else if (fp == CONTENT_SETTING_BLOCK) {
+    fp_mode = "strict";
+  }
+  const bool script_blocking =
+      host_content_settings_map_->GetContentSetting(
+          url, GURL(), ContentSettingsType::JAVASCRIPT) ==
+      CONTENT_SETTING_BLOCK;
+
+  SetSiteSetting(host, shields_enabled, fp_mode, script_blocking);
+}
+
+void ShieldsSyncBridge::ApplySiteSettingsToContentSettings(
+    const base::ListValue& merged_sites) {
+  if (!host_content_settings_map_) {
+    return;
+  }
+  for (const auto& item : merged_sites) {
+    const base::DictValue* dict = item.GetIfDict();
+    if (!dict) {
+      continue;
+    }
+    const std::string* host = dict->FindString("host");
+    if (!host || host->empty()) {
+      continue;
+    }
+    const GURL url("https://" + *host);
+    if (!url.is_valid()) {
+      continue;
+    }
+    const ContentSettingsPattern pattern =
+        ContentSettingsPattern::FromURLNoWildcard(url);
+    if (!pattern.IsValid()) {
+      continue;
+    }
+
+    const bool shields_enabled =
+        dict->FindBool("shields_enabled").value_or(true);
+    host_content_settings_map_->SetContentSettingCustomScope(
+        pattern, ContentSettingsPattern::Wildcard(),
+        ContentSettingsType::BRAVE_SHIELDS,
+        shields_enabled ? CONTENT_SETTING_ALLOW : CONTENT_SETTING_BLOCK);
+
+    const std::string* fp = dict->FindString("fingerprinting_mode");
+    ContentSetting fp_setting = CONTENT_SETTING_DEFAULT;
+    if (fp && *fp == "allow") {
+      fp_setting = CONTENT_SETTING_ALLOW;
+    } else if (fp && *fp == "strict") {
+      fp_setting = CONTENT_SETTING_BLOCK;
+    }
+    host_content_settings_map_->SetContentSettingCustomScope(
+        pattern, ContentSettingsPattern::Wildcard(),
+        ContentSettingsType::BRAVE_FINGERPRINTING_V2, fp_setting);
+
+    const bool script_blocking =
+        dict->FindBool("script_blocking").value_or(false);
+    host_content_settings_map_->SetContentSettingCustomScope(
+        pattern, ContentSettingsPattern::Wildcard(),
+        ContentSettingsType::JAVASCRIPT,
+        script_blocking ? CONTENT_SETTING_BLOCK : CONTENT_SETTING_DEFAULT);
   }
 }
 

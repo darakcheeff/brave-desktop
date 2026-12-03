@@ -15,6 +15,7 @@
 #include "net/proxy_resolution/proxy_config_service.h"
 #include "net/proxy_resolution/proxy_config_with_annotation.h"
 
+class HostContentSettingsMap;
 class PrefService;
 class PrefProxyConfigTracker;
 namespace user_prefs {
@@ -27,10 +28,12 @@ class ShieldsSyncBridge;
 class AdBlockPrefService : public KeyedService,
                            public net::ProxyConfigService::Observer {
  public:
-  explicit AdBlockPrefService(bool is_regular_profile,
-                              PrefService* prefs,
-                              PrefService* local_state,
-                              const std::string& locale);
+  explicit AdBlockPrefService(
+      bool is_regular_profile,
+      PrefService* prefs,
+      PrefService* local_state,
+      const std::string& locale,
+      HostContentSettingsMap* host_content_settings_map = nullptr);
   ~AdBlockPrefService() override;
 
   void StartProxyTracker(

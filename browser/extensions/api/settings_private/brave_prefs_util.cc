@@ -462,6 +462,8 @@ const PrefsUtil::TypedPrefMap& BravePrefsUtil::GetAllowlistedKeys() {
 #if BUILDFLAG(ENABLE_CONTAINERS)
   (*s_brave_allowlist)[containers::prefs::kContainersEnabled] =
       settings_api::PrefType::kBoolean;
+  (*s_brave_allowlist)[containers::prefs::kContainersList] =
+      settings_api::PrefType::kList;
 #endif
 
 #if BUILDFLAG(ENABLE_TRAFFIC_CONTROL)

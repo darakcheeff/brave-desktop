@@ -28,10 +28,12 @@ inline constexpr char kLegacyLinkedInEmbedControlType[] =
 
 namespace brave_shields {
 
-AdBlockPrefService::AdBlockPrefService(bool is_regular_profile,
-                                       PrefService* prefs,
-                                       PrefService* local_state,
-                                       const std::string& locale) {
+AdBlockPrefService::AdBlockPrefService(
+    bool is_regular_profile,
+    PrefService* prefs,
+    PrefService* local_state,
+    const std::string& locale,
+    HostContentSettingsMap* host_content_settings_map) {
   if (is_regular_profile &&
       !local_state->GetBoolean(
           prefs::kMigratedAdblockSocialMediaBlockingSettings)) {
@@ -53,8 +55,8 @@ AdBlockPrefService::AdBlockPrefService(bool is_regular_profile,
   }
 
   if (is_regular_profile) {
-    shields_sync_bridge_ =
-        std::make_unique<ShieldsSyncBridge>(prefs, local_state);
+    shields_sync_bridge_ = std::make_unique<ShieldsSyncBridge>(
+        prefs, local_state, base::RepeatingClosure(), host_content_settings_map);
   }
 
   ManageAdBlockOnlyModeByLocale(local_state, locale);

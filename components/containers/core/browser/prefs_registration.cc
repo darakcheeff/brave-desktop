@@ -18,7 +18,7 @@ namespace containers {
 namespace {
 
 bool GetContainersEnabledPrefDefault(version_info::Channel channel) {
-  const bool enabled_by_default = channel != version_info::Channel::STABLE;
+  const bool enabled_by_default = true;
   return base::GetFieldTrialParamByFeatureAsBool(
       features::kContainers, "enabled_by_default", enabled_by_default);
 }

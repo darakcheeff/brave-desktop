@@ -12,6 +12,7 @@
 #include "brave/browser/brave_browser_process.h"
 #include "brave/components/brave_shields/content/browser/ad_block_pref_service.h"
 #include "chrome/browser/browser_process.h"
+#include "chrome/browser/content_settings/host_content_settings_map_factory.h"
 #include "chrome/browser/net/proxy_service_factory.h"
 #include "chrome/browser/policy/profile_policy_connector.h"
 #include "chrome/browser/profiles/incognito_helpers.h"
@@ -39,7 +40,9 @@ AdBlockPrefServiceFactory* AdBlockPrefServiceFactory::GetInstance() {
 AdBlockPrefServiceFactory::AdBlockPrefServiceFactory()
     : BrowserContextKeyedServiceFactory(
           "AdBlockPrefService",
-          BrowserContextDependencyManager::GetInstance()) {}
+          BrowserContextDependencyManager::GetInstance()) {
+  DependsOn(HostContentSettingsMapFactory::GetInstance());
+}
 
 AdBlockPrefServiceFactory::~AdBlockPrefServiceFactory() = default;
 
@@ -51,7 +54,8 @@ AdBlockPrefServiceFactory::BuildServiceInstanceForBrowserContext(
   auto service = std::make_unique<AdBlockPrefService>(
       profile->IsRegularProfile(), profile->GetPrefs(),
       g_browser_process->local_state(),
-      g_browser_process->GetApplicationLocale());
+      g_browser_process->GetApplicationLocale(),
+      HostContentSettingsMapFactory::GetForProfile(profile));
 
   auto* profile_policy_connector = profile->GetProfilePolicyConnector();
   auto pref_proxy_config_tracker =

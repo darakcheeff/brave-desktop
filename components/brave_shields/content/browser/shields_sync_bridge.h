@@ -12,7 +12,10 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/scoped_observation.h"
 #include "base/values.h"
+#include "components/content_settings/core/browser/content_settings_observer.h"
+#include "components/content_settings/core/browser/host_content_settings_map.h"
 #include "components/prefs/pref_change_registrar.h"
 
 class PrefRegistrySimple;
@@ -27,12 +30,13 @@ namespace brave_shields {
 // Sync bridge that synchronizes Brave Shields custom filters, filter list
 // subscriptions, and per-site settings across devices over the Brave Sync
 // profile sync channel, while keeping adblock state unified in local_state.
-class ShieldsSyncBridge {
+class ShieldsSyncBridge : public content_settings::Observer {
  public:
   ShieldsSyncBridge(PrefService* profile_prefs,
                     PrefService* local_state,
-                    base::RepeatingClosure on_filters_updated = {});
-  ~ShieldsSyncBridge();
+                    base::RepeatingClosure on_filters_updated = {},
+                    HostContentSettingsMap* host_content_settings_map = nullptr);
+  ~ShieldsSyncBridge() override;
 
   ShieldsSyncBridge(const ShieldsSyncBridge&) = delete;
   ShieldsSyncBridge& operator=(const ShieldsSyncBridge&) = delete;
@@ -61,17 +65,27 @@ class ShieldsSyncBridge {
   void OnRemotePayloadChanged();
   void OnLocalStateChanged();
 
+  // content_settings::Observer:
+  void OnContentSettingChanged(
+      const ContentSettingsPattern& primary_pattern,
+      const ContentSettingsPattern& secondary_pattern,
+      ContentSettingsTypeSet content_type_set) override;
+
  private:
   std::string GetOrCreateDeviceId();
   base::ListValue BuildSubscriptionsPayload() const;
   void ApplySubscriptionsToLocalState(const base::ListValue& merged_subs);
+  void ApplySiteSettingsToContentSettings(const base::ListValue& merged_sites);
 
   const raw_ptr<PrefService> profile_prefs_;
   const raw_ptr<PrefService> local_state_;
   base::RepeatingClosure on_filters_updated_;
+  const raw_ptr<HostContentSettingsMap> host_content_settings_map_;
 
   PrefChangeRegistrar profile_pref_change_registrar_;
   PrefChangeRegistrar local_pref_change_registrar_;
+  base::ScopedObservation<HostContentSettingsMap, content_settings::Observer>
+      content_settings_observation_{this};
 
   bool is_syncing_ = false;
   std::string cached_device_id_;
