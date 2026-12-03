@@ -54,7 +54,9 @@ mangle((root) => {
     + view('leoAssistant', 'leoAssistant', 'BRAVE_LEO_ASSISTANT',
            'settings-brave-leo-assistant-page-index')
     + view('braveSync', 'braveSync', 'BRAVE_SYNC',
-           'settings-brave-sync-page-index'))
+           'settings-brave-sync-page-index')
+    + view('aiAutomation', 'aiAutomation', 'AI_AUTOMATION',
+           'settings-brave-ai-automation-page', 'cr-centered-card-container'))
 
   // Extensions has no route of its own to wait for, so it always renders.
   switcher.insertAdjacentHTML('beforeend',

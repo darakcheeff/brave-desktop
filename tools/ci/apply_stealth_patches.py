@@ -74,21 +74,26 @@ def patch_headless_ua(src_root):
 
 
 def patch_v8_debugger_agent(src_root):
-    p = os.path.join(src_root, "v8/src/inspector/v8-debugger-agent-impl.cc")
-    marker = "/* BRAVE_ANTI_DEBUGGER_TRAP */"
+    p = os.path.join(src_root, "v8/src/inspector/v8-debugger.cc")
+    marker = "/* BRAVE_ANTI_DEBUGGER_V2 */"
 
     def transform(content):
-        pat = r"(void\s+V8DebuggerAgentImpl::breakProgram\s*\([^)]*\)\s*\{)"
+        pat = (
+            r"(void\s+V8Debugger::handleProgramBreak\s*\("
+            r"[^)]*std::vector<v8::debug::BreakpointId>&\s+(\w+)"
+            r"[^)]*v8::debug::BreakReasons\s+(\w+)[^)]*\)\s*\{)"
+        )
         rep = (
             r"\1\n"
             f"  {marker}\n"
-            '  if (breakReason == protocol::Debugger::Paused::ReasonEnum::DebugCommand &&\n'
+            r'  if (\3.contains(v8::debug::BreakReason::kDebuggerStatement) &&' "\n"
+            r"      \2.empty() &&" "\n"
             '      !std::getenv("BRAVE_DEVTOOLS_ALLOW_PAGE_DEBUGGER")) {\n'
             "    return;\n"
             "  }"
         )
         out = re.sub(pat, rep, content, count=1)
-        if "#include <cstdlib>" not in out:
+        if out != content and "#include <cstdlib>" not in out:
             out = "#include <cstdlib>\n" + out
         return out
 

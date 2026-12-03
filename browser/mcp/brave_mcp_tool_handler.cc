@@ -205,8 +205,8 @@ void BraveMcpToolHandler::HandleGetDom(
     selector = *s;
   }
 
-  std::string script = base::ReplaceStringPlaceholders(
-      R"JS((function(mode, selector) {
+  std::string script =
+      std::string(R"JS((function(mode, selector) {
         const root = selector ? document.querySelector(selector) : document.body;
         if (!root) return '';
         if (mode === 'dom') return root.outerHTML;
@@ -234,8 +234,8 @@ void BraveMcpToolHandler::HandleGetDom(
         };
         walk(root);
         return lines.join('\n');
-      })($1, $2))JS",
-      {JsQuoted(mode), JsQuoted(selector)}, nullptr);
+      }))JS") +
+      "(" + JsQuoted(mode) + ", " + JsQuoted(selector) + ")";
 
   content::RenderFrameHost* rfh = wc->GetPrimaryMainFrame();
   rfh->ExecuteJavaScriptInIsolatedWorld(

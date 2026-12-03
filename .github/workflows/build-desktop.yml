@@ -353,10 +353,6 @@ jobs:
             ninja -C "$OUT_DIR" create_dist || ninja -C "$OUT_DIR" chrome/installer/linux:stable_deb || true
             mkdir -p "$GITHUB_WORKSPACE/dist"
             find "$OUT_DIR" -maxdepth 2 \( -name "*.deb" -o -name "*.tar.xz" -o -name "*.zip" \) -exec cp {} "$GITHUB_WORKSPACE/dist/" \;
-            if [ -d "$OUT_DIR/dist" ] && [ -f "$OUT_DIR/dist/brave" ] && ! compgen -G "$GITHUB_WORKSPACE/dist/*.tar.xz" > /dev/null; then
-              echo "Creating portable tar.xz from $OUT_DIR/dist..."
-              tar -C "$OUT_DIR/dist" -cJf "$GITHUB_WORKSPACE/dist/brave-desktop-1.100.59-linux-x64.tar.xz" .
-            fi
             if [ -n "$(ls -A "$GITHUB_WORKSPACE/dist" 2>/dev/null)" ]; then
               (cd "$GITHUB_WORKSPACE/dist" && sha256sum * > SHA256SUMS.txt)
               ls -lh "$GITHUB_WORKSPACE/dist"

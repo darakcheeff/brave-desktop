@@ -5,7 +5,7 @@
 
 #include "build/build_config.h"
 
-#if BUILDFLAG(IS_MAC)
+#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 // When the current build is more than several weeks old, upstream takes this as
 // a sign that automatic updates are broken and shows a prominent "Can't update
 // - please reinstall" notification. This makes sense for upstream, which has
@@ -14,11 +14,11 @@
 // circumstances, the "reinstall" prompt is very confusing, especially because
 // it is likely that Brave is just downloading an update in the background. To
 // work around this, we disable outdated build detection until we also have
-// background updates on macOS.
+// background updates on macOS. Also disabled on Linux custom desktop builds.
 #define BRAVE_UPGRADE_DETECTOR_IMPL_START_OUTDATED_BUILD_DETECTOR return;
 #else
 #define BRAVE_UPGRADE_DETECTOR_IMPL_START_OUTDATED_BUILD_DETECTOR
-#endif  // BUILDFLAG(IS_MAC)
+#endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 
 #include <chrome/browser/upgrade_detector/upgrade_detector_impl.cc>
 

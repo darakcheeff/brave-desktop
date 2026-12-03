@@ -66,7 +66,9 @@ mangle((root) => {
   getById(root, 'braveSync').after(getById(root, 'search'))
   insertAfter(getById(root, 'search'),
     menuItem('extensions', '/extensions', 'browser-extensions',
-             'braveDefaultExtensions'))
+             'braveDefaultExtensions')
+    + menuItem('aiAutomation', '/aiAutomation', 'cr:settings',
+               'braveAiAutomationTitle'))
 
   // Autofill is an advanced setting.
   getById(root, 'languages').before(getById(root, 'autofill'))
