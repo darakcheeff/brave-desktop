@@ -86,7 +86,7 @@ export class SettingsBraveAiAutomationPageElement extends
     if (!prop || !prefKey) {
       return;
     }
-    const checked = Boolean(target.checked);
+    const checked = target.checked;
     (this as unknown as Record<string, boolean>)[prop] = checked;
     chrome.settingsPrivate?.setPref(prefKey, checked);
   }
