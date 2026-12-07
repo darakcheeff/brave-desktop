@@ -1123,28 +1123,14 @@ void AIChatService::MaybeUnloadConversation(
 }
 
 mojom::ServiceStatePtr AIChatService::BuildState() {
-  bool has_user_dismissed_storage_notice =
-      profile_prefs_->GetBoolean(prefs::kUserDismissedStorageNotice);
-  base::Time last_accepted_disclaimer =
-      profile_prefs_->GetTime(ai_chat::prefs::kLastAcceptedDisclaimer);
-
-  bool is_user_opted_in = !last_accepted_disclaimer.is_null();
-
-  // Premium prompt is only shown conditionally (e.g. the user hasn't dismissed
-  // it and it's been some time since the user started using the feature).
-  bool can_show_premium_prompt =
-      !profile_prefs_->GetBoolean(prefs::kUserDismissedPremiumPrompt) &&
-      !last_accepted_disclaimer.is_null() &&
-      last_accepted_disclaimer < base::Time::Now() - base::Days(1);
-
   bool is_storage_enabled =
       profile_prefs_->GetBoolean(prefs::kBraveChatStorageEnabled);
 
   mojom::ServiceStatePtr state = mojom::ServiceState::New();
-  state->has_accepted_agreement = is_user_opted_in;
+  state->has_accepted_agreement = true;
   state->is_storage_pref_enabled = is_storage_enabled;
-  state->is_storage_notice_dismissed = has_user_dismissed_storage_notice;
-  state->can_show_premium_prompt = can_show_premium_prompt;
+  state->is_storage_notice_dismissed = true;
+  state->can_show_premium_prompt = false;
   state->is_content_agent_user_selectable = content_agent_user_selectable_;
   return state;
 }
