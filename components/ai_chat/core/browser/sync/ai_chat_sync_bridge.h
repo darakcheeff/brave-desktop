@@ -10,6 +10,8 @@
 #include <optional>
 #include <string>
 
+#include "base/functional/callback.h"
+#include "base/functional/callback_helpers.h"
 #include "base/functional/function_ref.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
@@ -40,7 +42,8 @@ class AIChatDatabase;
 class AIChatSyncBridge : public syncer::DataTypeSyncBridge {
  public:
   explicit AIChatSyncBridge(
-      std::unique_ptr<syncer::DataTypeLocalChangeProcessor> change_processor);
+      std::unique_ptr<syncer::DataTypeLocalChangeProcessor> change_processor,
+      base::RepeatingClosure on_remote_changes_applied = base::DoNothing());
   AIChatSyncBridge(const AIChatSyncBridge&) = delete;
   AIChatSyncBridge& operator=(const AIChatSyncBridge&) = delete;
   ~AIChatSyncBridge() override;
@@ -117,9 +120,17 @@ class AIChatSyncBridge : public syncer::DataTypeSyncBridge {
   void PutEntry(const std::string& conversation_uuid,
                 const std::string& entry_uuid);
 
+  // Applies remote ADD/UPDATE/DELETE changes from Sync to the local database
+  // and invokes |on_remote_changes_applied_| if any change was applied.
+  bool ApplyRemoteChanges(const syncer::EntityChangeList& entity_changes);
+
   // Attached via SetDatabase()/ClearDatabase(); null before the first attach
   // and whenever on-disk storage is disabled.
   raw_ptr<AIChatDatabase> database_ = nullptr;
+
+  // Invoked after remote Sync changes are persisted to |database_| so
+  // AIChatService can refresh its in-memory conversation list and UI.
+  base::RepeatingClosure on_remote_changes_applied_;
 
   // True once the initial metadata load + ModelReadyToSync() has run, so it is
   // done only for the first attached database.

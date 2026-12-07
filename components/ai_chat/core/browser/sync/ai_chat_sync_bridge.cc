@@ -12,6 +12,7 @@
 #include <string_view>
 #include <utility>
 
+#include "base/containers/flat_map.h"
 #include "base/strings/strcat.h"
 #include "brave/components/ai_chat/core/browser/ai_chat_database.h"
 #include "brave/components/ai_chat/core/browser/sync/ai_chat_sync_conversions.h"
@@ -48,8 +49,10 @@ mojom::ConversationPtr FindSyncableConversation(AIChatDatabase& database,
 }  // namespace
 
 AIChatSyncBridge::AIChatSyncBridge(
-    std::unique_ptr<syncer::DataTypeLocalChangeProcessor> change_processor)
-    : syncer::DataTypeSyncBridge(std::move(change_processor)) {
+    std::unique_ptr<syncer::DataTypeLocalChangeProcessor> change_processor,
+    base::RepeatingClosure on_remote_changes_applied)
+    : syncer::DataTypeSyncBridge(std::move(change_processor)),
+      on_remote_changes_applied_(std::move(on_remote_changes_applied)) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
 }
 
@@ -164,6 +167,110 @@ AIChatSyncBridge::CreateMetadataChangeList() {
                           weak_ptr_factory_.GetWeakPtr()));
 }
 
+bool AIChatSyncBridge::ApplyRemoteChanges(
+    const syncer::EntityChangeList& entity_changes) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!database_ || entity_changes.empty()) {
+    return false;
+  }
+
+  bool applied_any = false;
+
+  // Pass 1: apply Conversation metadata ADD/UPDATE first so parent rows exist
+  // before child Entry records are inserted.
+  for (const auto& change : entity_changes) {
+    if (change->type() == syncer::EntityChange::ACTION_DELETE) {
+      continue;
+    }
+    const auto& specifics = change->data().specifics.ai_chat_conversation();
+    if (!specifics.has_conversation()) {
+      continue;
+    }
+    auto conversation = SpecificsToConversationMetadata(specifics);
+    if (!conversation || conversation->uuid.empty() ||
+        conversation->temporary) {
+      continue;
+    }
+    if (database_->AddOrUpdateConversationMetadata(std::move(conversation))) {
+      applied_any = true;
+    }
+  }
+
+  // Pass 2: apply Entry ADD/UPDATE.
+  for (const auto& change : entity_changes) {
+    if (change->type() == syncer::EntityChange::ACTION_DELETE) {
+      continue;
+    }
+    const auto& specifics = change->data().specifics.ai_chat_conversation();
+    if (!specifics.has_entry()) {
+      continue;
+    }
+    const std::string& conversation_uuid =
+        specifics.entry().conversation_uuid();
+    if (conversation_uuid.empty()) {
+      continue;
+    }
+    std::vector<mojom::AssociatedContentPtr> associated_content;
+    base::flat_map<std::string, std::string> associated_content_texts;
+    auto entry = SpecificsToEntry(specifics, associated_content,
+                                  &associated_content_texts);
+    if (!entry || !entry->uuid || entry->uuid->empty()) {
+      continue;
+    }
+    if (!database_->EnsureConversationExists(conversation_uuid)) {
+      continue;
+    }
+    if (!associated_content.empty()) {
+      std::vector<std::string> contents;
+      contents.reserve(associated_content.size());
+      for (const auto& ac : associated_content) {
+        auto it = associated_content_texts.find(ac->uuid);
+        contents.push_back(it != associated_content_texts.end() ? it->second
+                                                                : "");
+      }
+      database_->AddOrUpdateAssociatedContent(
+          conversation_uuid, std::move(associated_content),
+          std::move(contents));
+    }
+    // Replace any existing entry with the same UUID on UPDATE.
+    database_->DeleteConversationEntry(*entry->uuid);
+    if (database_->AddConversationEntry(conversation_uuid, std::move(entry))) {
+      applied_any = true;
+    }
+  }
+
+  // Pass 3: apply DELETEs (entries first, then conversations).
+  for (const auto& change : entity_changes) {
+    if (change->type() != syncer::EntityChange::ACTION_DELETE) {
+      continue;
+    }
+    const std::string& key = change->storage_key();
+    if (key.starts_with(kEntryStorageKeyPrefix)) {
+      if (database_->DeleteConversationEntry(
+              key.substr(kEntryStorageKeyPrefix.size()))) {
+        applied_any = true;
+      }
+    }
+  }
+  for (const auto& change : entity_changes) {
+    if (change->type() != syncer::EntityChange::ACTION_DELETE) {
+      continue;
+    }
+    const std::string& key = change->storage_key();
+    if (key.starts_with(kConversationStorageKeyPrefix)) {
+      if (database_->DeleteConversation(
+              key.substr(kConversationStorageKeyPrefix.size()))) {
+        applied_any = true;
+      }
+    }
+  }
+
+  if (applied_any && on_remote_changes_applied_) {
+    on_remote_changes_applied_.Run();
+  }
+  return applied_any;
+}
+
 std::optional<syncer::ModelError> AIChatSyncBridge::MergeFullSyncData(
     std::unique_ptr<syncer::MetadataChangeList> metadata_change_list,
     syncer::EntityChangeList entity_data) {
@@ -180,9 +287,9 @@ std::optional<syncer::ModelError> AIChatSyncBridge::MergeFullSyncData(
       continue;
     }
     remote_storage_keys.insert(change->storage_key());
-    // TODO(https://github.com/brave/brave-browser/issues/53978): apply
-    // remote ADD/UPDATE to local database.
   }
+
+  ApplyRemoteChanges(entity_data);
 
   // Upload every non-temporary local conversation: its metadata plus each of
   // its entries that aren't already present remotely.
@@ -203,8 +310,7 @@ std::optional<syncer::ModelError> AIChatSyncBridge::ApplyIncrementalSyncChanges(
     std::unique_ptr<syncer::MetadataChangeList> metadata_change_list,
     syncer::EntityChangeList entity_changes) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  // TODO(https://github.com/brave/brave-browser/issues/53978): apply remote
-  // ADD/UPDATE/DELETE to the local database.
+  ApplyRemoteChanges(entity_changes);
   return std::nullopt;
 }
 

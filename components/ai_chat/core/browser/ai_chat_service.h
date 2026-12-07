@@ -340,6 +340,7 @@ class AIChatService : public KeyedService,
   void OnLoadConversationsLazyData(
       std::vector<mojom::ConversationPtr> conversations);
   void ReloadConversations(bool from_cancel = false);
+  void OnRemoteSyncChangesApplied();
   void OnConversationDataReceived(
       std::string conversation_uuid,
       base::OnceCallback<void(ConversationHandler*)> callback,

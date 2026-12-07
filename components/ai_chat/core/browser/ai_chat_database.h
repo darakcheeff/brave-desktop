@@ -74,6 +74,15 @@ class AIChatDatabase : public syncer::SyncMetadataStore {
                                std::vector<std::string> contents,
                                mojom::ConversationTurnPtr first_entry);
 
+  // Inserts or updates conversation-level metadata (used by Sync when
+  // applying remote Conversation records independently of entries).
+  virtual bool AddOrUpdateConversationMetadata(
+      mojom::ConversationPtr conversation);
+
+  // Ensures a placeholder row exists in the conversation table for |uuid|
+  // (used by Sync if an Entry record arrives before its Conversation record).
+  virtual bool EnsureConversationExists(std::string_view conversation_uuid);
+
   // Update any properties of associated content metadata or full-text content
   virtual bool AddOrUpdateAssociatedContent(
       std::string_view conversation_uuid,

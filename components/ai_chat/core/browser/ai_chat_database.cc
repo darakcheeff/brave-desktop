@@ -907,6 +907,65 @@ bool AIChatDatabase::AddConversation(mojom::ConversationPtr conversation,
   return true;
 }
 
+bool AIChatDatabase::AddOrUpdateConversationMetadata(
+    mojom::ConversationPtr conversation) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  CHECK(conversation);
+  CHECK(!conversation->temporary);
+  CHECK(!conversation->uuid.empty());
+  if (!LazyInit()) {
+    return false;
+  }
+
+  static constexpr char kUpsertConversationQuery[] =
+      "INSERT INTO conversation(uuid, title, model_key, total_tokens, "
+      "trimmed_tokens) VALUES(?, ?, ?, ?, ?) "
+      "ON CONFLICT(uuid) DO UPDATE SET "
+      "title = excluded.title, "
+      "model_key = excluded.model_key, "
+      "total_tokens = excluded.total_tokens, "
+      "trimmed_tokens = excluded.trimmed_tokens";
+  sql::Statement statement(
+      GetDB().GetUniqueStatement(kUpsertConversationQuery));
+  CHECK(statement.is_valid());
+
+  statement.BindString(0, conversation->uuid);
+  BindAndEncryptOptionalString(statement, 1, conversation->title);
+  BindOptionalString(statement, 2, conversation->model_key);
+  statement.BindInt64(3, conversation->total_tokens);
+  statement.BindInt64(4, conversation->trimmed_tokens);
+
+  if (!statement.Run()) {
+    DVLOG(0) << "Failed to execute 'conversation' upsert statement: "
+             << db_.GetErrorMessage();
+    return false;
+  }
+  return true;
+}
+
+bool AIChatDatabase::EnsureConversationExists(
+    std::string_view conversation_uuid) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  CHECK(!conversation_uuid.empty());
+  if (!LazyInit()) {
+    return false;
+  }
+
+  static constexpr char kInsertIgnoreConversationQuery[] =
+      "INSERT OR IGNORE INTO conversation(uuid) VALUES(?)";
+  sql::Statement statement(
+      GetDB().GetCachedStatement(SQL_FROM_HERE,
+                                 kInsertIgnoreConversationQuery));
+  CHECK(statement.is_valid());
+  statement.BindString(0, conversation_uuid);
+  if (!statement.Run()) {
+    DVLOG(0) << "Failed to ensure conversation row exists: "
+             << db_.GetErrorMessage();
+    return false;
+  }
+  return true;
+}
+
 bool AIChatDatabase::AddOrUpdateAssociatedContent(
     std::string_view conversation_uuid,
     std::vector<mojom::AssociatedContentPtr> associated_content,
