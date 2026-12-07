@@ -179,7 +179,8 @@ bool AIChatSyncBridge::ApplyRemoteChanges(
   // Pass 1: apply Conversation metadata ADD/UPDATE first so parent rows exist
   // before child Entry records are inserted.
   for (const auto& change : entity_changes) {
-    if (change->type() == syncer::EntityChange::ACTION_DELETE) {
+    if (change->type() == syncer::EntityChange::ACTION_DELETE ||
+        !change->data().specifics.has_ai_chat_conversation()) {
       continue;
     }
     const auto& specifics = change->data().specifics.ai_chat_conversation();
@@ -198,7 +199,8 @@ bool AIChatSyncBridge::ApplyRemoteChanges(
 
   // Pass 2: apply Entry ADD/UPDATE.
   for (const auto& change : entity_changes) {
-    if (change->type() == syncer::EntityChange::ACTION_DELETE) {
+    if (change->type() == syncer::EntityChange::ACTION_DELETE ||
+        !change->data().specifics.has_ai_chat_conversation()) {
       continue;
     }
     const auto& specifics = change->data().specifics.ai_chat_conversation();
@@ -233,7 +235,9 @@ bool AIChatSyncBridge::ApplyRemoteChanges(
           std::move(contents));
     }
     // Replace any existing entry with the same UUID on UPDATE.
-    database_->DeleteConversationEntry(*entry->uuid);
+    if (change->type() == syncer::EntityChange::ACTION_UPDATE) {
+      database_->DeleteConversationEntry(*entry->uuid);
+    }
     if (database_->AddConversationEntry(conversation_uuid, std::move(entry))) {
       applied_any = true;
     }

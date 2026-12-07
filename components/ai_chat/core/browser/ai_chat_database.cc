@@ -910,33 +910,58 @@ bool AIChatDatabase::AddConversation(mojom::ConversationPtr conversation,
 bool AIChatDatabase::AddOrUpdateConversationMetadata(
     mojom::ConversationPtr conversation) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  CHECK(conversation);
-  CHECK(!conversation->temporary);
-  CHECK(!conversation->uuid.empty());
+  if (!conversation || conversation->temporary || conversation->uuid.empty()) {
+    return false;
+  }
   if (!LazyInit()) {
     return false;
   }
 
-  static constexpr char kUpsertConversationQuery[] =
+  static constexpr char kCheckExistsQuery[] =
+      "SELECT 1 FROM conversation WHERE uuid=?";
+  sql::Statement check_stmt(
+      GetDB().GetCachedStatement(SQL_FROM_HERE, kCheckExistsQuery));
+  if (!check_stmt.is_valid()) {
+    return false;
+  }
+  check_stmt.BindString(0, conversation->uuid);
+  const bool exists = check_stmt.Step();
+
+  if (exists) {
+    static constexpr char kUpdateQuery[] =
+        "UPDATE conversation SET title=?, model_key=?, total_tokens=?, "
+        "trimmed_tokens=? WHERE uuid=?";
+    sql::Statement stmt(GetDB().GetUniqueStatement(kUpdateQuery));
+    if (!stmt.is_valid()) {
+      return false;
+    }
+    BindAndEncryptOptionalString(stmt, 0, conversation->title);
+    BindOptionalString(stmt, 1, conversation->model_key);
+    stmt.BindInt64(2, conversation->total_tokens);
+    stmt.BindInt64(3, conversation->trimmed_tokens);
+    stmt.BindString(4, conversation->uuid);
+    if (!stmt.Run()) {
+      DVLOG(0) << "Failed to execute 'conversation' update statement: "
+               << db_.GetErrorMessage();
+      return false;
+    }
+    return true;
+  }
+
+  static constexpr char kInsertQuery[] =
       "INSERT INTO conversation(uuid, title, model_key, total_tokens, "
-      "trimmed_tokens) VALUES(?, ?, ?, ?, ?) "
-      "ON CONFLICT(uuid) DO UPDATE SET "
-      "title = excluded.title, "
-      "model_key = excluded.model_key, "
-      "total_tokens = excluded.total_tokens, "
-      "trimmed_tokens = excluded.trimmed_tokens";
-  sql::Statement statement(
-      GetDB().GetUniqueStatement(kUpsertConversationQuery));
-  CHECK(statement.is_valid());
-
-  statement.BindString(0, conversation->uuid);
-  BindAndEncryptOptionalString(statement, 1, conversation->title);
-  BindOptionalString(statement, 2, conversation->model_key);
-  statement.BindInt64(3, conversation->total_tokens);
-  statement.BindInt64(4, conversation->trimmed_tokens);
-
-  if (!statement.Run()) {
-    DVLOG(0) << "Failed to execute 'conversation' upsert statement: "
+      "trimmed_tokens) VALUES(?, ?, ?, ?, ?)";
+  sql::Statement stmt(GetDB().GetUniqueStatement(kInsertQuery));
+  if (!stmt.is_valid()) {
+    return false;
+  }
+  stmt.BindString(0, conversation->uuid);
+  BindAndEncryptOptionalString(stmt, 1, conversation->title);
+  BindOptionalString(stmt, 2, conversation->model_key);
+  stmt.BindInt64(3, conversation->total_tokens);
+  stmt.BindInt64(4, conversation->trimmed_tokens);
+  if (!stmt.Run()) {
+    DVLOG(0) << "Failed to execute 'conversation' insert statement: "
              << db_.GetErrorMessage();
     return false;
   }
@@ -946,17 +971,22 @@ bool AIChatDatabase::AddOrUpdateConversationMetadata(
 bool AIChatDatabase::EnsureConversationExists(
     std::string_view conversation_uuid) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  CHECK(!conversation_uuid.empty());
+  if (conversation_uuid.empty()) {
+    return false;
+  }
   if (!LazyInit()) {
     return false;
   }
 
   static constexpr char kInsertIgnoreConversationQuery[] =
-      "INSERT OR IGNORE INTO conversation(uuid) VALUES(?)";
+      "INSERT OR IGNORE INTO conversation(uuid, total_tokens, trimmed_tokens) "
+      "VALUES(?, 0, 0)";
   sql::Statement statement(
       GetDB().GetCachedStatement(SQL_FROM_HERE,
                                  kInsertIgnoreConversationQuery));
-  CHECK(statement.is_valid());
+  if (!statement.is_valid()) {
+    return false;
+  }
   statement.BindString(0, conversation_uuid);
   if (!statement.Run()) {
     DVLOG(0) << "Failed to ensure conversation row exists: "
