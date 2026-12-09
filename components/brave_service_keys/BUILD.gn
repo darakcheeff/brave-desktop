@@ -29,7 +29,8 @@ if (is_release_channel) {
   _channel = brave_channel
 }
 
-_brave_services_key_id = "$_platform-$chromium_version_major-$_channel"
+# Use the android release keyId matching our verified SERVICE_KEY_AICHAT secret.
+_brave_services_key_id = "android-$chromium_version_major-release"
 
 buildflag_header("buildflags") {
   header = "buildflags.h"
