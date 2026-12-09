@@ -212,38 +212,7 @@ jobs:
             echo "Reusing existing build.ninja and args.gn from restored checkpoint."
             BRAVE_SERVICES_KEY="${{ secrets.BRAVE_SERVICES_KEY }}" \
             SERVICE_KEY_AICHAT="${{ secrets.SERVICE_KEY_AICHAT }}" \
-            OUT_DIR="$OUT_DIR" python3 -c 'import textwrap; exec(textwrap.dedent("""\
-              import os, re, subprocess
-              args_path = os.path.join(os.environ["OUT_DIR"], "args.gn")
-              txt = open(args_path, "r", encoding="utf-8").read()
-              changed = False
-              for env_name, gn_name in [("BRAVE_SERVICES_KEY", "brave_services_key"), ("SERVICE_KEY_AICHAT", "service_key_aichat")]:
-                  val = os.environ.get(env_name, "").strip()
-                  if not val:
-                      print(f"WARN: {env_name} secret is empty!")
-                      continue
-                  pat = re.compile(rf"^{gn_name}\s*=\s*\".*?\"$", re.MULTILINE)
-                  new_line = f"{gn_name} = \"{val}\""
-                  m = pat.search(txt)
-                  if m:
-                      if m.group(0) != new_line:
-                          txt = pat.sub(new_line, txt, count=1)
-                          changed = True
-                          print(f"Updated {gn_name} in args.gn (len={len(val)})")
-                      else:
-                          print(f"{gn_name} in args.gn is up-to-date (len={len(val)})")
-                  else:
-                      txt += "\n" + new_line + "\n"
-                      changed = True
-                      print(f"Appended {gn_name} to args.gn (len={len(val)})")
-              if changed:
-                  open(args_path, "w", encoding="utf-8").write(txt)
-                  gn_bin = os.path.join(os.environ["GITHUB_WORKSPACE"], "src", "buildtools", "linux64", "gn")
-                  if not os.path.exists(gn_bin):
-                      gn_bin = "gn"
-                  subprocess.run([gn_bin, "gen", os.environ["OUT_DIR"]], check=True)
-                  print("Regenerated ninja files after updating service keys.")
-              """))'
+            OUT_DIR="$OUT_DIR" python3 .github/scripts/sync_gn_keys.py
           fi
 
       - name: Compile Desktop Binary
@@ -542,28 +511,6 @@ jobs:
           else
             BRAVE_SERVICES_KEY="${{ secrets.BRAVE_SERVICES_KEY }}" \
             SERVICE_KEY_AICHAT="${{ secrets.SERVICE_KEY_AICHAT }}" \
-            OUT_DIR="$OUT_DIR" python3 -c 'import textwrap; exec(textwrap.dedent("""\
-              import os, re, subprocess
-              args_path = os.path.join(os.environ["OUT_DIR"], "args.gn")
-              txt = open(args_path, "r", encoding="utf-8").read()
-              changed = False
-              for env_name, gn_name in [("BRAVE_SERVICES_KEY", "brave_services_key"), ("SERVICE_KEY_AICHAT", "service_key_aichat")]:
-                  val = os.environ.get(env_name, "").strip()
-                  if not val:
-                      continue
-                  pat = re.compile(rf"^{gn_name}\s*=\s*\".*?\"$", re.MULTILINE)
-                  new_line = f"{gn_name} = \"{val}\""
-                  m = pat.search(txt)
-                  if m and m.group(0) != new_line:
-                      txt = pat.sub(new_line, txt, count=1)
-                      changed = True
-                  elif not m:
-                      txt += "\n" + new_line + "\n"
-                      changed = True
-              if changed:
-                  open(args_path, "w", encoding="utf-8").write(txt)
-                  subprocess.run(["gn", "gen", os.environ["OUT_DIR"]], check=True)
-                  print("Updated service keys in Windows args.gn")
-              """))'
+            OUT_DIR="$OUT_DIR" python3 .github/scripts/sync_gn_keys.py
           fi
           timeout 280m ninja -C "$OUT_DIR" brave || true
