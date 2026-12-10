@@ -10,6 +10,11 @@
 #include <string_view>
 #include <vector>
 
+#include "base/no_destructor.h"
+#include "base/strings/string_split.h"
+#include "base/strings/string_util.h"
+#include "base/synchronization/lock.h"
+
 #include "base/containers/fixed_flat_map.h"
 #include "base/containers/fixed_flat_set.h"
 #include "base/containers/map_util.h"
@@ -117,22 +122,124 @@ std::optional<std::string> StripQueryParameter(std::string_view query,
 
 }  // namespace
 
+namespace {
+
+struct CustomQueryParamsState {
+  base::Lock lock;
+  std::string raw_csv;
+  std::vector<std::string> exact_params;
+  std::vector<std::string> prefix_params;
+};
+
+CustomQueryParamsState& GetCustomParamsState() {
+  static base::NoDestructor<CustomQueryParamsState> state;
+  return *state;
+}
+
+bool MatchesCustomParam(std::string_view key,
+                        const std::vector<std::string>& exact,
+                        const std::vector<std::string>& prefixes) {
+  for (const auto& e : exact) {
+    if (base::EqualsCaseInsensitiveASCII(key, e)) {
+      return true;
+    }
+  }
+  for (const auto& p : prefixes) {
+    if (key.size() >= p.size() &&
+        base::EqualsCaseInsensitiveASCII(key.substr(0, p.size()), p)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+std::optional<std::string> StripCustomQueryParams(std::string_view query) {
+  std::vector<std::string> exact;
+  std::vector<std::string> prefixes;
+  {
+    auto& state = GetCustomParamsState();
+    base::AutoLock auto_lock(state.lock);
+    if (state.exact_params.empty() && state.prefix_params.empty()) {
+      return std::nullopt;
+    }
+    exact = state.exact_params;
+    prefixes = state.prefix_params;
+  }
+
+  std::vector<std::string_view> kept;
+  bool removed_any = false;
+  for (std::string_view part :
+       base::SplitStringPiece(query, "&", base::KEEP_WHITESPACE,
+                              base::SPLIT_WANT_NONEMPTY)) {
+    std::string_view key = part;
+    size_t eq = part.find('=');
+    if (eq != std::string_view::npos) {
+      key = part.substr(0, eq);
+    }
+    if (MatchesCustomParam(key, exact, prefixes)) {
+      removed_any = true;
+    } else {
+      kept.push_back(part);
+    }
+  }
+  if (!removed_any) {
+    return std::nullopt;
+  }
+  return base::JoinString(kept, "&");
+}
+
+}  // namespace
+
 namespace query_filter {
+
+void SetCustomQueryFilterParams(const std::string& params_csv) {
+  auto& state = GetCustomParamsState();
+  base::AutoLock auto_lock(state.lock);
+  state.raw_csv = params_csv;
+  state.exact_params.clear();
+  state.prefix_params.clear();
+  for (std::string_view token : base::SplitStringPiece(
+           params_csv, ",;\r\n ", base::TRIM_WHITESPACE,
+           base::SPLIT_WANT_NONEMPTY)) {
+    if (token.ends_with('*') && token.size() > 1) {
+      state.prefix_params.emplace_back(token.substr(0, token.size() - 1));
+    } else if (!token.empty() && token != "*") {
+      state.exact_params.emplace_back(token);
+    }
+  }
+}
+
+std::string GetCustomQueryFilterParams() {
+  auto& state = GetCustomParamsState();
+  base::AutoLock auto_lock(state.lock);
+  return state.raw_csv;
+}
 
 std::optional<GURL> ApplyQueryFilter(const GURL& original_url) {
   std::string_view query = original_url.query();
   const std::string& spec = original_url.spec();
+  std::string current_query(query);
+  bool changed = false;
+
   const auto clean_query_value = StripQueryParameter(query, spec);
-  if (!clean_query_value.has_value()) {
-    return std::nullopt;
+  if (clean_query_value.has_value() &&
+      clean_query_value->length() < query.length()) {
+    current_query = *clean_query_value;
+    changed = true;
   }
-  const auto& clean_query = clean_query_value.value();
-  if (clean_query.length() < query.length()) {
+
+  if (const auto custom_clean = StripCustomQueryParams(current_query);
+      custom_clean.has_value()) {
+    current_query = *custom_clean;
+    changed = true;
+  }
+
+  if (changed) {
     GURL::Replacements replacements;
-    if (clean_query.empty()) {
+    if (current_query.empty()) {
       replacements.ClearQuery();
     } else {
-      replacements.SetQueryStr(clean_query);
+      replacements.SetQueryStr(current_query);
     }
     return original_url.ReplaceComponents(replacements);
   }

@@ -10,6 +10,7 @@ import { connect } from 'react-redux'
 import { AdBlockItemList } from './adBlockItemList'
 import { CustomSubscriptions } from './customSubscriptions'
 import { CustomFilters } from './customFilters'
+import { ShieldsPowerTools } from './shieldsPowerTools'
 
 // Utils
 import * as adblockActions from '../actions/adblock_actions'
@@ -43,6 +44,12 @@ export class AdblockPage extends React.Component<Props, {}> {
         <CustomFilters
           actions={actions}
           rules={adblockData.settings.customFilters || ''}
+        />
+        <ShieldsPowerTools
+          customFilters={adblockData.settings.customFilters || ''}
+          onUpdateCustomFilters={(rules: string) =>
+            actions.updateCustomFilters(rules)
+          }
         />
       </div>
     )

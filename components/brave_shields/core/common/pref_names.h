@@ -58,6 +58,12 @@ inline constexpr char kShieldsSyncSubscriptionsMeta[] =
     "brave.sync.shields_subscriptions_meta";
 inline constexpr char kShieldsSyncSiteSettings[] =
     "brave.sync.shields_site_settings";
+inline constexpr char kShieldsCustomQueryParams[] =
+    "brave.shields.custom_query_params";
+inline constexpr char kShieldsScriptletStorage[] =
+    "brave.shields.scriptlet_storage";
+inline constexpr char kShieldsSyncCustomScriptlets[] =
+    "brave.sync.shields_custom_scriptlets";
 
 }  // namespace prefs
 }  // namespace brave_shields

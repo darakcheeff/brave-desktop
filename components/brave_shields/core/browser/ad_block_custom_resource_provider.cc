@@ -10,6 +10,7 @@
 #include <string_view>
 #include <utility>
 
+#include "base/base64.h"
 #include "base/check.h"
 #include "base/check_is_test.h"
 #include "base/json/json_writer.h"
@@ -82,6 +83,87 @@ base::ListValue::iterator FindResource(base::ListValue& resources,
   return std::ranges::find_if(resources, [name](const base::Value& v) {
     return GetResourceName(v) == name;
   });
+}
+
+void AppendBuiltinUtilityScriptlets(base::ListValue& resources) {
+  struct BuiltinScriptlet {
+    const char* name;
+    const char* code;
+  };
+  static constexpr BuiltinScriptlet kBuiltins[] = {
+      {"user-unlock-copy-paste.js",
+       R"js(
+         (function() {
+           const style = document.createElement('style');
+           style.textContent = '*, *::before, *::after { -webkit-user-select: text !important; user-select: text !important; }';
+           (document.head || document.documentElement).appendChild(style);
+           const events = ['copy', 'cut', 'paste', 'contextmenu', 'selectstart', 'dragstart'];
+           for (const ev of events) {
+             window.addEventListener(ev, e => e.stopImmediatePropagation(), true);
+             document.addEventListener(ev, e => e.stopImmediatePropagation(), true);
+           }
+           const clearHandlers = () => {
+             for (const el of [document, document.body, document.documentElement]) {
+               if (!el) continue;
+               el.oncontextmenu = null;
+               el.onselectstart = null;
+               el.oncopy = null;
+               el.oncut = null;
+               el.onpaste = null;
+             }
+           };
+           clearHandlers();
+           document.addEventListener('DOMContentLoaded', clearHandlers, { once: true });
+         })();
+       )js"},
+      {"user-always-active.js",
+       R"js(
+         (function() {
+           try {
+             Object.defineProperty(document, 'hidden', { get: () => false, configurable: true });
+             Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true });
+             Object.defineProperty(document, 'webkitVisibilityState', { get: () => 'visible', configurable: true });
+             document.hasFocus = () => true;
+           } catch (e) {}
+           for (const ev of ['visibilitychange', 'webkitvisibilitychange', 'blur', 'pagehide']) {
+             window.addEventListener(ev, e => e.stopImmediatePropagation(), true);
+             document.addEventListener(ev, e => e.stopImmediatePropagation(), true);
+           }
+         })();
+       )js"},
+      {"user-unblock-scroll.js",
+       R"js(
+         (function() {
+           const style = document.createElement('style');
+           style.textContent = 'html, body { overflow: auto !important; position: static !important; height: auto !important; }';
+           (document.head || document.documentElement).appendChild(style);
+           const clean = () => {
+             for (const el of [document.documentElement, document.body]) {
+               if (!el) continue;
+               el.style.setProperty('overflow', 'auto', 'important');
+               el.style.setProperty('filter', 'none', 'important');
+             }
+           };
+           clean();
+           document.addEventListener('DOMContentLoaded', clean, { once: true });
+           setTimeout(clean, 1500);
+         })();
+       )js"},
+  };
+
+  for (const auto& builtin : kBuiltins) {
+    if (FindResource(resources, builtin.name) != resources.end()) {
+      continue;
+    }
+    base::DictValue entry;
+    entry.Set(kNameField, builtin.name);
+    entry.Set("aliases", base::ListValue());
+    base::DictValue kind;
+    kind.Set("mime", kAppJs);
+    entry.Set("kind", std::move(kind));
+    entry.Set(kContentField, base::Base64Encode(builtin.code));
+    resources.Append(std::move(entry));
+  }
 }
 
 }  // namespace
@@ -285,6 +367,7 @@ void AdBlockCustomResourceProvider::OnCustomResourcesLoaded(
     AdblockResourceStorageBox default_storage,
     base::Value custom_resources) {
   CHECK(custom_resources.is_list());
+  AppendBuiltinUtilityScriptlets(custom_resources.GetList());
 
   if (custom_resources.GetList().empty()) {
     cached_storage_ = AdblockResourceStorageBox(std::move(default_storage));

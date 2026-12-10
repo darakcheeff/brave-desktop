@@ -44,6 +44,8 @@ static_library("browser") {
     "domain_block_tab_storage.h",
     "filter_list_service.cc",
     "filter_list_service.h",
+    "shields_block_logger.cc",
+    "shields_block_logger.h",
     "shields_sync_bridge.cc",
     "shields_sync_bridge.h",
   ]
@@ -61,6 +63,7 @@ static_library("browser") {
     "//brave/components/https_upgrade_exceptions/browser",
     "//brave/components/p3a",
     "//brave/components/p3a_utils",
+    "//brave/components/query_filter/browser",
     "//brave/components/resources:static_resources_grit",
     "//components/component_updater",
     "//components/content_settings/core/browser",

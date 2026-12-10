@@ -19,6 +19,7 @@
 #include "base/uuid.h"
 #include "base/values.h"
 #include "brave/components/brave_shields/core/common/pref_names.h"
+#include "brave/components/query_filter/browser/utils.h"
 #include "components/content_settings/core/common/content_settings.h"
 #include "components/content_settings/core/common/content_settings_pattern.h"
 #include "components/content_settings/core/common/content_settings_types.h"
@@ -118,6 +119,26 @@ ShieldsSyncBridge::ShieldsSyncBridge(
         base::BindRepeating(&ShieldsSyncBridge::OnLocalStateChanged,
                             weak_factory_.GetWeakPtr()));
   }
+  if (local_state_->FindPreference(prefs::kShieldsCustomQueryParams)) {
+    query_filter::SetCustomQueryFilterParams(
+        local_state_->GetString(prefs::kShieldsCustomQueryParams));
+    local_pref_change_registrar_.Add(
+        prefs::kShieldsCustomQueryParams,
+        base::BindRepeating(&ShieldsSyncBridge::OnLocalStateChanged,
+                            weak_factory_.GetWeakPtr()));
+  }
+  if (local_state_->FindPreference(prefs::kShieldsSyncCustomScriptlets)) {
+    local_pref_change_registrar_.Add(
+        prefs::kShieldsSyncCustomScriptlets,
+        base::BindRepeating(&ShieldsSyncBridge::OnLocalStateChanged,
+                            weak_factory_.GetWeakPtr()));
+  }
+  if (profile_prefs_->FindPreference(prefs::kShieldsScriptletStorage)) {
+    profile_pref_change_registrar_.Add(
+        prefs::kShieldsScriptletStorage,
+        base::BindRepeating(&ShieldsSyncBridge::OnLocalStateChanged,
+                            weak_factory_.GetWeakPtr()));
+  }
 
   // Perform initial reconciliation if sync is enabled.
   if (profile_prefs_->GetBoolean(prefs::kShieldsSyncEnabled)) {
@@ -149,6 +170,9 @@ void ShieldsSyncBridge::RegisterProfilePrefs(
 // static
 void ShieldsSyncBridge::RegisterLocalStatePrefs(PrefRegistrySimple* registry) {
   registry->RegisterStringPref(prefs::kShieldsSyncDeviceId, std::string());
+  registry->RegisterStringPref(prefs::kShieldsCustomQueryParams, std::string());
+  registry->RegisterStringPref(prefs::kShieldsSyncCustomScriptlets,
+                               std::string());
 }
 
 // static
@@ -359,6 +383,21 @@ void ShieldsSyncBridge::OnLocalStateChanged() {
     root.Set("site_settings", base::ListValue());
   }
 
+  if (local_state_->FindPreference(prefs::kShieldsCustomQueryParams)) {
+    const std::string qparams =
+        local_state_->GetString(prefs::kShieldsCustomQueryParams);
+    query_filter::SetCustomQueryFilterParams(qparams);
+    root.Set("custom_query_params", qparams);
+  }
+  if (local_state_->FindPreference(prefs::kShieldsSyncCustomScriptlets)) {
+    root.Set("custom_scriptlets",
+             local_state_->GetString(prefs::kShieldsSyncCustomScriptlets));
+  }
+  if (profile_prefs_->FindPreference(prefs::kShieldsScriptletStorage)) {
+    root.Set("scriptlet_storage",
+             profile_prefs_->GetDict(prefs::kShieldsScriptletStorage).Clone());
+  }
+
   std::string json_str;
   if (!base::JSONWriter::Write(root, &json_str)) {
     return;
@@ -432,6 +471,40 @@ void ShieldsSyncBridge::OnRemotePayloadChanged() {
       ApplySiteSettingsToContentSettings(merged_sites);
       profile_prefs_->SetList(prefs::kShieldsSyncSiteSettings,
                               std::move(merged_sites));
+    }
+  }
+
+  if (const std::string* remote_qparams =
+          parsed->FindString("custom_query_params")) {
+    if (local_state_->FindPreference(prefs::kShieldsCustomQueryParams)) {
+      std::string local_q =
+          local_state_->GetString(prefs::kShieldsCustomQueryParams);
+      std::string merged_q = MergeRules(local_q, *remote_qparams);
+      if (merged_q != local_q) {
+        local_state_->SetString(prefs::kShieldsCustomQueryParams, merged_q);
+      }
+      query_filter::SetCustomQueryFilterParams(merged_q);
+    }
+  }
+
+  if (const std::string* remote_scriptlets =
+          parsed->FindString("custom_scriptlets")) {
+    if (!remote_scriptlets->empty() &&
+        local_state_->FindPreference(prefs::kShieldsSyncCustomScriptlets)) {
+      local_state_->SetString(prefs::kShieldsSyncCustomScriptlets,
+                              *remote_scriptlets);
+    }
+  }
+
+  if (const base::DictValue* remote_gm = parsed->FindDict("scriptlet_storage")) {
+    if (profile_prefs_->FindPreference(prefs::kShieldsScriptletStorage)) {
+      ScopedDictPrefUpdate update(profile_prefs_,
+                                  prefs::kShieldsScriptletStorage);
+      for (const auto [k, v] : *remote_gm) {
+        if (v.is_string() && !update->contains(k)) {
+          update->Set(k, v.GetString());
+        }
+      }
     }
   }
 

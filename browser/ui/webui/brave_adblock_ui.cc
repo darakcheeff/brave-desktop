@@ -9,9 +9,13 @@
 #include <string>
 #include <utility>
 
+#include "base/base64.h"
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/json/json_writer.h"
+#include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
+#include "base/strings/string_util.h"
 #include "base/values.h"
 #include "brave/browser/brave_browser_process.h"
 #include "brave/browser/ui/webui/brave_webui_source.h"
@@ -20,11 +24,18 @@
 #include "brave/components/brave_shields/content/browser/ad_block_service.h"
 #include "brave/components/brave_shields/content/browser/ad_block_subscription_service_manager.h"
 #include "brave/components/brave_shields/content/browser/ad_block_subscription_service_manager_observer.h"
+#include "brave/components/brave_shields/content/browser/shields_block_logger.h"
+#include "brave/components/brave_shields/content/browser/shields_sync_bridge.h"
 #include "brave/components/brave_shields/core/browser/ad_block_component_service_manager.h"
+#include "brave/components/brave_shields/core/browser/ad_block_custom_resource_provider.h"
+#include "brave/components/brave_shields/core/common/pref_names.h"
 #include "brave/components/constants/webui_url_constants.h"
+#include "brave/components/query_filter/browser/utils.h"
 #include "build/build_config.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
 #include "components/grit/brave_components_resources.h"
+#include "components/prefs/pref_service.h"
 #include "content/public/browser/web_ui_message_handler.h"
 
 #if BUILDFLAG(IS_ANDROID)
@@ -67,6 +78,16 @@ class AdblockDOMHandler
   void HandleDeleteSubscription(const base::ListValue& args);
   void HandleRefreshSubscription(const base::ListValue& args);
   void HandleViewSubscriptionSource(const base::ListValue& args);
+  void HandleGetBlockLog(const base::ListValue& args);
+  void HandleClearBlockLog(const base::ListValue& args);
+  void HandleGetCustomQueryParams(const base::ListValue& args);
+  void HandleSetCustomQueryParams(const base::ListValue& args);
+  void HandleImportUserScript(const base::ListValue& args);
+  void OnUserScriptImported(
+      const std::string& callback_id,
+      const std::string& resource_name,
+      const std::string& rules_to_append,
+      brave_shields::AdBlockCustomResourceProvider::ErrorCode code);
 
   void RefreshSubscriptionsList();
 
@@ -74,6 +95,7 @@ class AdblockDOMHandler
       brave_shields::AdBlockSubscriptionServiceManager,
       brave_shields::AdBlockSubscriptionServiceManagerObserver>
       service_observer_{this};
+  base::WeakPtrFactory<AdblockDOMHandler> weak_factory_{this};
 };
 
 AdblockDOMHandler::AdblockDOMHandler() = default;
@@ -116,6 +138,26 @@ void AdblockDOMHandler::RegisterMessages() {
   web_ui()->RegisterMessageCallback(
       "brave_adblock.refreshSubscription",
       base::BindRepeating(&AdblockDOMHandler::HandleRefreshSubscription,
+                          base::Unretained(this)));
+  web_ui()->RegisterMessageCallback(
+      "brave_adblock.getBlockLog",
+      base::BindRepeating(&AdblockDOMHandler::HandleGetBlockLog,
+                          base::Unretained(this)));
+  web_ui()->RegisterMessageCallback(
+      "brave_adblock.clearBlockLog",
+      base::BindRepeating(&AdblockDOMHandler::HandleClearBlockLog,
+                          base::Unretained(this)));
+  web_ui()->RegisterMessageCallback(
+      "brave_adblock.getCustomQueryParams",
+      base::BindRepeating(&AdblockDOMHandler::HandleGetCustomQueryParams,
+                          base::Unretained(this)));
+  web_ui()->RegisterMessageCallback(
+      "brave_adblock.setCustomQueryParams",
+      base::BindRepeating(&AdblockDOMHandler::HandleSetCustomQueryParams,
+                          base::Unretained(this)));
+  web_ui()->RegisterMessageCallback(
+      "brave_adblock.importUserScript",
+      base::BindRepeating(&AdblockDOMHandler::HandleImportUserScript,
                           base::Unretained(this)));
   web_ui()->RegisterMessageCallback(
       "brave_adblock.viewSubscriptionSource",
@@ -324,6 +366,128 @@ void AdblockDOMHandler::RefreshSubscriptionsList() {
     list_value.Append(std::move(dict));
   }
   CallJavascriptFunction("brave_adblock.onGetListSubscriptions", list_value);
+}
+
+void AdblockDOMHandler::HandleGetBlockLog(const base::ListValue& args) {
+  if (args.empty() || !args[0].is_string()) {
+    return;
+  }
+  AllowJavascript();
+  ResolveJavascriptCallback(
+      args[0],
+      base::Value(brave_shields::ShieldsBlockLogger::GetInstance()
+                      ->GetEntriesAsList()));
+}
+
+void AdblockDOMHandler::HandleClearBlockLog(const base::ListValue& args) {
+  brave_shields::ShieldsBlockLogger::GetInstance()->Clear();
+}
+
+void AdblockDOMHandler::HandleGetCustomQueryParams(
+    const base::ListValue& args) {
+  if (args.empty() || !args[0].is_string()) {
+    return;
+  }
+  AllowJavascript();
+  std::string params;
+  if (auto* local_state = g_browser_process->local_state();
+      local_state &&
+      local_state->FindPreference(
+          brave_shields::prefs::kShieldsCustomQueryParams)) {
+    params =
+        local_state->GetString(brave_shields::prefs::kShieldsCustomQueryParams);
+  }
+  ResolveJavascriptCallback(args[0], base::Value(params));
+}
+
+void AdblockDOMHandler::HandleSetCustomQueryParams(
+    const base::ListValue& args) {
+  if (args.empty() || !args[0].is_string()) {
+    return;
+  }
+  const std::string& params = args[0].GetString();
+  if (auto* local_state = g_browser_process->local_state();
+      local_state &&
+      local_state->FindPreference(
+          brave_shields::prefs::kShieldsCustomQueryParams)) {
+    local_state->SetString(brave_shields::prefs::kShieldsCustomQueryParams,
+                           params);
+  }
+  query_filter::SetCustomQueryFilterParams(params);
+}
+
+void AdblockDOMHandler::HandleImportUserScript(const base::ListValue& args) {
+  if (args.size() < 4U || !args[0].is_string() || !args[1].is_string() ||
+      !args[2].is_string() || !args[3].is_string()) {
+    return;
+  }
+  const std::string callback_id = args[0].GetString();
+  std::string raw_name = args[1].GetString();
+  const std::string js_code = args[2].GetString();
+  const std::string rules_to_append = args[3].GetString();
+
+  // Sanitize into valid ASCII user-<slug>.js
+  std::string slug;
+  for (char c : raw_name) {
+    if (base::IsAsciiAlpha(c) || base::IsAsciiDigit(c) || c == '-' ||
+        c == '_') {
+      slug.push_back(base::ToLowerASCII(c));
+    } else if (c == ' ' || c == '.') {
+      slug.push_back('-');
+    }
+  }
+  if (slug.empty()) {
+    slug = "script";
+  }
+  if (!slug.starts_with("user-")) {
+    slug = "user-" + slug;
+  }
+  if (!slug.ends_with(".js")) {
+    slug += ".js";
+  }
+
+  base::DictValue resource;
+  resource.Set("name", slug);
+  resource.Set("aliases", base::ListValue());
+  base::DictValue kind;
+  kind.Set("mime", "application/javascript");
+  resource.Set("kind", std::move(kind));
+  resource.Set("content", base::Base64Encode(js_code));
+
+  auto* provider = g_brave_browser_process->ad_block_service()
+                       ->custom_resource_provider();
+  PrefService* prefs = Profile::FromWebUI(web_ui())->GetPrefs();
+  provider->AddResource(
+      prefs, base::Value(std::move(resource)),
+      base::BindOnce(&AdblockDOMHandler::OnUserScriptImported,
+                     weak_factory_.GetWeakPtr(), callback_id, slug,
+                     rules_to_append));
+}
+
+void AdblockDOMHandler::OnUserScriptImported(
+    const std::string& callback_id,
+    const std::string& resource_name,
+    const std::string& rules_to_append,
+    brave_shields::AdBlockCustomResourceProvider::ErrorCode code) {
+  AllowJavascript();
+  bool ok =
+      (code == brave_shields::AdBlockCustomResourceProvider::ErrorCode::kOk ||
+       code == brave_shields::AdBlockCustomResourceProvider::ErrorCode::
+                   kAlreadyExists);
+  if (ok && !rules_to_append.empty()) {
+    auto* filters_provider = g_brave_browser_process->ad_block_service()
+                                 ->custom_filters_provider();
+    std::string existing = filters_provider->GetCustomFilters();
+    std::string merged =
+        brave_shields::ShieldsSyncBridge::MergeRules(existing, rules_to_append);
+    filters_provider->UpdateCustomFilters(merged);
+  }
+  base::DictValue resp;
+  resp.Set("ok", ok);
+  resp.Set("name", resource_name);
+  resp.Set("code", static_cast<int>(code));
+  ResolveJavascriptCallback(base::Value(callback_id),
+                            base::Value(std::move(resp)));
 }
 
 }  // namespace

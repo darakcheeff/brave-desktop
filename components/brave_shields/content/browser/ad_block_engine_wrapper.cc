@@ -4,6 +4,7 @@
 // You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "brave/components/brave_shields/content/browser/ad_block_engine_wrapper.h"
+#include "brave/components/brave_shields/content/browser/shields_block_logger.h"
 
 #include <cstdint>
 #include <memory>
@@ -112,6 +113,12 @@ adblock::BlockerResult AdBlockEngineWrapper::ShouldStartRequest(
   }
   if (!result.rewritten_url.has_value && fp_result.rewritten_url.has_value) {
     result.rewritten_url = fp_result.rewritten_url;
+  }
+  if (result.matched && !result.has_exception) {
+    ShieldsBlockLogger::GetInstance()->AddEntry(
+        request_initiator.Serialize(), url.spec(),
+        std::to_string(static_cast<int>(resource_type)),
+        result.filter ? std::string(result.filter->raw_line) : std::string());
   }
   return result;
 }
