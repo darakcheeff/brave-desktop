@@ -96,6 +96,18 @@ class CosmeticFiltersJSHandler : public mojom::CosmeticFiltersAgent {
       std::unique_ptr<v8::Global<v8::Context>> context_old,
       mojom::ElementPickerLocalizationPtr localization_data);
 
+  v8::Local<v8::Promise> OnGmRequest(v8::Isolate* isolate,
+                                     const std::string& request_json);
+  void OnGmRequestComplete(
+      std::unique_ptr<v8::Global<v8::Promise::Resolver>> promise_resolver,
+      v8::Isolate* isolate,
+      std::unique_ptr<v8::Global<v8::Context>> context_old,
+      mojom::ScriptletHttpResponsePtr response);
+  std::string OnGmGetAllValues();
+  void OnGmSetValue(const std::string& key, const std::string& value);
+  void OnGmDeleteValue(const std::string& key);
+  void OnGmOpenTab(const std::string& url, bool active);
+
   int OnEventBegin(const std::string& event_name);
   void OnEventEnd(const std::string& event_name, int);
 

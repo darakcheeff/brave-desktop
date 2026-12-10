@@ -16,6 +16,15 @@ struct ElementPickerLocalization {
   string quit_text;
 };
 
+struct ScriptletHttpResponse {
+  int32 status;
+  string status_text;
+  string response_headers;
+  string response_text;
+  string final_url;
+  string error;
+};
+
 interface CosmeticFiltersResources {
   // Receives an input string which is JSON object.
   HiddenClassIdSelectors(string input, array<string> exceptions) => (
@@ -40,6 +49,26 @@ interface CosmeticFiltersHandler {
   GetElementPickerLocalizedTexts() => (
     ElementPickerLocalization localization_data
   );
+
+  // Executes a CORS-bypassing HTTP request on behalf of a Shields scriptlet
+  // (GM_xmlhttpRequest).
+  PerformScriptletRequest(string url,
+                          string method,
+                          map<string, string> headers,
+                          string body,
+                          int32 timeout_ms) => (ScriptletHttpResponse response);
+
+  // Persistent cross-origin key/value storage for scriptlets (GM_getValue /
+  // GM_setValue / GM_deleteValue / GM_listValues).
+  [Sync]
+  GetScriptletStorageValues() => (map<string, string> values);
+
+  SetScriptletStorageValue(string key, string value);
+
+  DeleteScriptletStorageValue(string key);
+
+  // Opens a URL in a new tab (GM_openInTab).
+  OpenScriptletTab(string url, bool active);
 };
 
 // An interface to render frame agent `CosmeticFiltersJSHandler` to control

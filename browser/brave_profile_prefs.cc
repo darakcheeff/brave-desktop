@@ -5,6 +5,7 @@
 
 #include "brave/browser/brave_profile_prefs.h"
 #include "brave/browser/brave_profile_user_agent_tab_helper.h"
+#include "brave/browser/cosmetic_filters/cosmetic_filters_tab_helper.h"
 
 #include <string>
 
@@ -638,6 +639,8 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
 
   registry->RegisterStringPref(kBraveProfileUserAgentPreset, "default");
   registry->RegisterStringPref(kBraveProfileUserAgentCustom, std::string());
+  registry->RegisterDictionaryPref(
+      cosmetic_filters::kBraveShieldsScriptletStorage);
 
   RegisterProfilePrefsForMigration(registry);
 

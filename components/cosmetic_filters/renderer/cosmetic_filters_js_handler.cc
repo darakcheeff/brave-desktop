@@ -6,12 +6,15 @@
 #include "brave/components/cosmetic_filters/renderer/cosmetic_filters_js_handler.h"
 
 #include <optional>
+#include <tuple>
 #include <utility>
 
 #include "base/check.h"
 #include "base/containers/fixed_flat_set.h"
+#include "base/containers/flat_map.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
+#include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/metrics/histogram_macros.h"
 #include "base/no_destructor.h"
@@ -52,8 +55,206 @@ constexpr char kObservingScriptletEntryPoint[] =
 
 constexpr char kScriptletInitScript[] =
     R"((function() {
+          const nonce = (typeof crypto !== 'undefined' && crypto.randomUUID)
+              ? crypto.randomUUID()
+              : (Math.random().toString(36).slice(2) + Date.now().toString(36));
+          const reqEvt = '__bgm_req_' + nonce;
+          const resEvt = '__bgm_res_' + nonce;
+          let initStoreJson = '{}';
+          try {
+            if (typeof cf_worker !== 'undefined' && cf_worker.gmGetAllValues) {
+              initStoreJson = cf_worker.gmGetAllValues() || '{}';
+            }
+          } catch (e) {}
+
+          if (typeof cf_worker !== 'undefined' && cf_worker.gmRequest) {
+            window.addEventListener(reqEvt, function(ev) {
+              try {
+                const msg = JSON.parse(ev.detail);
+                if (!msg || typeof msg.op !== 'string') return;
+                if (msg.op === 'xhr') {
+                  cf_worker.gmRequest(JSON.stringify(msg.payload || {}))
+                    .then(function(resJson) {
+                      window.dispatchEvent(new CustomEvent(resEvt, {
+                        detail: JSON.stringify({ id: msg.id, res: JSON.parse(resJson) })
+                      }));
+                    })
+                    .catch(function(err) {
+                      window.dispatchEvent(new CustomEvent(resEvt, {
+                        detail: JSON.stringify({ id: msg.id, res: { status: 0, error: String(err) } })
+                      }));
+                    });
+                } else if (msg.op === 'set' && cf_worker.gmSetValue) {
+                  cf_worker.gmSetValue(String(msg.key), String(msg.val));
+                } else if (msg.op === 'del' && cf_worker.gmDeleteValue) {
+                  cf_worker.gmDeleteValue(String(msg.key));
+                } else if (msg.op === 'open' && cf_worker.gmOpenTab) {
+                  cf_worker.gmOpenTab(String(msg.url), !!msg.active);
+                }
+              } catch (e) {}
+            });
+          }
+
+          const gmBridgeSrc = `
+            const unsafeWindow = window;
+            const GM_info = {
+              scriptHandler: 'BraveShields',
+              version: '2.0',
+              script: { name: 'Brave Shields Scriptlet', namespace: 'brave' }
+            };
+            const __gmNonce = ${JSON.stringify(nonce)};
+            const __gmReqEvt = '__bgm_req_' + __gmNonce;
+            const __gmResEvt = '__bgm_res_' + __gmNonce;
+            const __gmStore = (() => {
+              try { return JSON.parse(${JSON.stringify(initStoreJson)}); } catch (e) { return {}; }
+            })();
+            const __gmPending = new Map();
+            let __gmSeq = 1;
+            window.addEventListener(__gmResEvt, function(ev) {
+              try {
+                const msg = JSON.parse(ev.detail);
+                const cb = __gmPending.get(msg.id);
+                if (!cb) return;
+                __gmPending.delete(msg.id);
+                cb(msg.res || { status: 0, error: 'Empty response' });
+              } catch (e) {}
+            });
+            const GM_xmlhttpRequest = function(details) {
+              const d = details || {};
+              const id = __gmSeq++;
+              const promise = new Promise(function(resolve, reject) {
+                __gmPending.set(id, function(res) {
+                  const isErr = !!res.error && res.status === 0;
+                  let parsedResponse = res.responseText || '';
+                  if (d.responseType === 'json' && !isErr) {
+                    try { parsedResponse = JSON.parse(parsedResponse); } catch (e) { parsedResponse = null; }
+                  }
+                  const respObj = {
+                    readyState: 4,
+                    status: res.status || 0,
+                    statusText: res.statusText || '',
+                    responseHeaders: res.responseHeaders || '',
+                    responseText: res.responseText || '',
+                    response: parsedResponse,
+                    finalUrl: res.finalUrl || d.url || '',
+                    error: res.error || '',
+                    context: d.context
+                  };
+                  try { if (typeof d.onreadystatechange === 'function') d.onreadystatechange(respObj); } catch (e) {}
+                  if (isErr) {
+                    if (res.error && res.error.indexOf('TIMED_OUT') !== -1 && typeof d.ontimeout === 'function') {
+                      try { d.ontimeout(respObj); } catch (e) {}
+                    } else if (typeof d.onerror === 'function') {
+                      try { d.onerror(respObj); } catch (e) {}
+                    }
+                    reject(respObj);
+                  } else {
+                    try { if (typeof d.onload === 'function') d.onload(respObj); } catch (e) {}
+                    resolve(respObj);
+                  }
+                });
+                const payload = {
+                  url: String(d.url || ''),
+                  method: String(d.method || 'GET'),
+                  headers: (d.headers && typeof d.headers === 'object') ? d.headers : {},
+                  body: d.data != null ? String(d.data) : '',
+                  timeout: Number(d.timeout || 30000)
+                };
+                window.dispatchEvent(new CustomEvent(__gmReqEvt, {
+                  detail: JSON.stringify({ op: 'xhr', id: id, payload: payload })
+                }));
+              });
+              promise.abort = function() { __gmPending.delete(id); };
+              return promise;
+            };
+            const GM_getValue = function(key, defaultValue) {
+              const k = String(key);
+              if (!Object.prototype.hasOwnProperty.call(__gmStore, k)) return defaultValue;
+              try { return JSON.parse(__gmStore[k]); } catch (e) { return __gmStore[k]; }
+            };
+            const GM_setValue = function(key, value) {
+              const k = String(key);
+              const serialized = JSON.stringify(value === undefined ? null : value);
+              __gmStore[k] = serialized;
+              window.dispatchEvent(new CustomEvent(__gmReqEvt, {
+                detail: JSON.stringify({ op: 'set', key: k, val: serialized })
+              }));
+            };
+            const GM_deleteValue = function(key) {
+              const k = String(key);
+              delete __gmStore[k];
+              window.dispatchEvent(new CustomEvent(__gmReqEvt, {
+                detail: JSON.stringify({ op: 'del', key: k })
+              }));
+            };
+            const GM_listValues = function() {
+              return Object.keys(__gmStore);
+            };
+            const GM_addStyle = function(css) {
+              const style = document.createElement('style');
+              style.textContent = String(css || '');
+              const target = document.head || document.documentElement;
+              if (target) {
+                target.appendChild(style);
+              } else {
+                document.addEventListener('DOMContentLoaded', function() {
+                  (document.head || document.documentElement).appendChild(style);
+                }, { once: true });
+              }
+              return style;
+            };
+            const GM_addElement = function(parentOrTag, tagOrAttrs, attrs) {
+              let parent = document.head || document.documentElement;
+              let tag = parentOrTag;
+              let attributes = tagOrAttrs;
+              if (typeof parentOrTag !== 'string' && parentOrTag && parentOrTag.appendChild) {
+                parent = parentOrTag;
+                tag = tagOrAttrs;
+                attributes = attrs;
+              }
+              const el = document.createElement(String(tag));
+              if (attributes && typeof attributes === 'object') {
+                for (const k of Object.keys(attributes)) {
+                  if (k === 'textContent') el.textContent = String(attributes[k]);
+                  else el.setAttribute(k, String(attributes[k]));
+                }
+              }
+              if (parent) parent.appendChild(el);
+              return el;
+            };
+            const GM_setClipboard = function(text) {
+              try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                  return navigator.clipboard.writeText(String(text || ''));
+                }
+              } catch (e) {}
+              return Promise.resolve();
+            };
+            const GM_openInTab = function(url, options) {
+              const active = typeof options === 'boolean'
+                  ? !options
+                  : !(options && options.active === false);
+              window.dispatchEvent(new CustomEvent(__gmReqEvt, {
+                detail: JSON.stringify({ op: 'open', url: String(url || ''), active: active })
+              }));
+              return { close: function() {}, closed: false };
+            };
+            const GM = {
+              info: GM_info,
+              xmlHttpRequest: GM_xmlhttpRequest,
+              getValue: function(k, def) { return Promise.resolve(GM_getValue(k, def)); },
+              setValue: function(k, v) { GM_setValue(k, v); return Promise.resolve(); },
+              deleteValue: function(k) { GM_deleteValue(k); return Promise.resolve(); },
+              listValues: function() { return Promise.resolve(GM_listValues()); },
+              addStyle: function(css) { return Promise.resolve(GM_addStyle(css)); },
+              addElement: function(a, b, c) { return Promise.resolve(GM_addElement(a, b, c)); },
+              setClipboard: GM_setClipboard,
+              openInTab: GM_openInTab
+            };
+          `;
+
           let text =
-              `(function() {\n%s\n` + %s + '})()';
+              `(function() {\n%s\n` + gmBridgeSrc + `\n` + %s + '})()';
           let script;
           try {
             script = document.createElement('script');
@@ -308,6 +509,118 @@ void CosmeticFiltersJSHandler::OnManageCustomFilters() {
   GetElementPickerRemoteHandler()->ManageCustomFilters();
 }
 
+v8::Local<v8::Promise> CosmeticFiltersJSHandler::OnGmRequest(
+    v8::Isolate* isolate,
+    const std::string& request_json) {
+  v8::MaybeLocal<v8::Promise::Resolver> resolver =
+      v8::Promise::Resolver::New(isolate->GetCurrentContext());
+  if (resolver.IsEmpty()) {
+    return v8::Local<v8::Promise>();
+  }
+
+  auto promise_resolver =
+      std::make_unique<v8::Global<v8::Promise::Resolver>>();
+  promise_resolver->Reset(isolate, resolver.ToLocalChecked());
+  auto context_old = std::make_unique<v8::Global<v8::Context>>(
+      isolate, isolate->GetCurrentContext());
+
+  std::string url;
+  std::string method = "GET";
+  base::flat_map<std::string, std::string> headers;
+  std::string body;
+  int32_t timeout_ms = 30000;
+
+  if (auto parsed = base::JSONReader::ReadDict(
+          request_json, base::JSON_PARSE_CHROMIUM_EXTENSIONS)) {
+    if (const auto* u = parsed->FindString("url")) {
+      url = *u;
+    }
+    if (const auto* m = parsed->FindString("method")) {
+      method = *m;
+    }
+    if (const auto* b = parsed->FindString("body")) {
+      body = *b;
+    }
+    if (auto t = parsed->FindInt("timeout")) {
+      timeout_ms = *t;
+    }
+    if (const auto* h = parsed->FindDict("headers")) {
+      for (const auto [k, v] : *h) {
+        if (v.is_string()) {
+          headers.emplace(k, v.GetString());
+        }
+      }
+    }
+  }
+
+  GetElementPickerRemoteHandler()->PerformScriptletRequest(
+      url, method, headers, body, timeout_ms,
+      base::BindOnce(&CosmeticFiltersJSHandler::OnGmRequestComplete,
+                     weak_ptr_factory_.GetWeakPtr(),
+                     std::move(promise_resolver), isolate,
+                     std::move(context_old)));
+
+  return resolver.ToLocalChecked()->GetPromise();
+}
+
+void CosmeticFiltersJSHandler::OnGmRequestComplete(
+    std::unique_ptr<v8::Global<v8::Promise::Resolver>> promise_resolver,
+    v8::Isolate* isolate,
+    std::unique_ptr<v8::Global<v8::Context>> context_old,
+    mojom::ScriptletHttpResponsePtr response) {
+  v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context = context_old->Get(isolate);
+  v8::Context::Scope context_scope(context);
+  v8::MicrotasksScope microtasks(isolate, context->GetMicrotaskQueue(),
+                                 v8::MicrotasksScope::kDoNotRunMicrotasks);
+
+  base::DictValue dict;
+  if (response) {
+    dict.Set("status", response->status);
+    dict.Set("statusText", response->status_text);
+    dict.Set("responseHeaders", response->response_headers);
+    dict.Set("responseText", response->response_text);
+    dict.Set("finalUrl", response->final_url);
+    dict.Set("error", response->error);
+  } else {
+    dict.Set("status", 0);
+    dict.Set("error", "No response");
+  }
+
+  std::string json_out = "{}";
+  base::JSONWriter::Write(dict, &json_out);
+
+  v8::Local<v8::Promise::Resolver> resolver = promise_resolver->Get(isolate);
+  v8::Local<v8::Value> v8_str = gin::StringToV8(isolate, json_out);
+  std::ignore = resolver->Resolve(context, v8_str);
+}
+
+std::string CosmeticFiltersJSHandler::OnGmGetAllValues() {
+  base::flat_map<std::string, std::string> values;
+  GetElementPickerRemoteHandler()->GetScriptletStorageValues(&values);
+  base::DictValue dict;
+  for (const auto& [k, v] : values) {
+    dict.Set(k, v);
+  }
+  std::string out = "{}";
+  base::JSONWriter::Write(dict, &out);
+  return out;
+}
+
+void CosmeticFiltersJSHandler::OnGmSetValue(const std::string& key,
+                                            const std::string& value) {
+  GetElementPickerRemoteHandler()->SetScriptletStorageValue(key, value);
+}
+
+void CosmeticFiltersJSHandler::OnGmDeleteValue(const std::string& key) {
+  GetElementPickerRemoteHandler()->DeleteScriptletStorageValue(key);
+}
+
+void CosmeticFiltersJSHandler::OnGmOpenTab(const std::string& url,
+                                           bool active) {
+  GetElementPickerRemoteHandler()->OpenScriptletTab(url, active);
+}
+
 mojo::AssociatedRemote<cosmetic_filters::mojom::CosmeticFiltersHandler>&
 CosmeticFiltersJSHandler::GetElementPickerRemoteHandler() {
   if (!element_picker_actions_handler_ ||
@@ -537,6 +850,27 @@ void CosmeticFiltersJSHandler::BindFunctionsToObject(
       isolate, javascript_object, "getPlatform",
       base::BindRepeating(&CosmeticFiltersJSHandler::GetPlatform,
                           base::Unretained(this), isolate));
+
+  BindFunctionToObject(
+      isolate, javascript_object, "gmRequest",
+      base::BindRepeating(&CosmeticFiltersJSHandler::OnGmRequest,
+                          base::Unretained(this), isolate));
+  BindFunctionToObject(
+      isolate, javascript_object, "gmGetAllValues",
+      base::BindRepeating(&CosmeticFiltersJSHandler::OnGmGetAllValues,
+                          base::Unretained(this)));
+  BindFunctionToObject(
+      isolate, javascript_object, "gmSetValue",
+      base::BindRepeating(&CosmeticFiltersJSHandler::OnGmSetValue,
+                          base::Unretained(this)));
+  BindFunctionToObject(
+      isolate, javascript_object, "gmDeleteValue",
+      base::BindRepeating(&CosmeticFiltersJSHandler::OnGmDeleteValue,
+                          base::Unretained(this)));
+  BindFunctionToObject(
+      isolate, javascript_object, "gmOpenTab",
+      base::BindRepeating(&CosmeticFiltersJSHandler::OnGmOpenTab,
+                          base::Unretained(this)));
 
   if (perf_tracker_) {
     BindFunctionToObject(
