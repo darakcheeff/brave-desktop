@@ -3,6 +3,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+#include "brave/browser/brave_profile_user_agent_tab_helper.h"
 #include "brave/browser/extensions/api/settings_private/brave_prefs_util.h"
 
 #include "brave/browser/extensions/updater/features.h"
@@ -429,6 +430,10 @@ const PrefsUtil::TypedPrefMap& BravePrefsUtil::GetAllowlistedKeys() {
       settings_api::PrefType::kBoolean;
   (*s_brave_allowlist)[brave_mcp::prefs::kDevToolsIgnorePageDebugger] =
       settings_api::PrefType::kBoolean;
+  (*s_brave_allowlist)[brave::kBraveProfileUserAgentPreset] =
+      settings_api::PrefType::kString;
+  (*s_brave_allowlist)[brave::kBraveProfileUserAgentCustom] =
+      settings_api::PrefType::kString;
   (*s_brave_allowlist)[brave_tabs::kSharedPinnedTab] =
       settings_api::PrefType::kBoolean;
   (*s_brave_allowlist)[brave_tabs::kTreeTabsEnabled] =

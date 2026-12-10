@@ -4,6 +4,7 @@
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "brave/browser/brave_tab_helpers.h"
+#include "brave/browser/brave_profile_user_agent_tab_helper.h"
 
 #include <memory>
 #include <utility>
@@ -105,6 +106,7 @@ void AttachTabHelpers(content::WebContents* web_contents) {
   // If your TabHelper is related to privacy consider whether it belongs in this
   // method, so it can also be attached to background WebContents.
   AttachPrivacySensitiveTabHelpers(web_contents);
+  BraveProfileUserAgentTabHelper::CreateForWebContents(web_contents);
 
 #if BUILDFLAG(IS_ANDROID)
   YouTubeScriptInjectorTabHelper::CreateForWebContents(web_contents);

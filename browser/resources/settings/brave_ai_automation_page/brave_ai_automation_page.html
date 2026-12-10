@@ -12,6 +12,15 @@
     width: 260px;
   }
 
+  .ua-select {
+    min-width: 260px;
+  }
+
+  .ua-custom-input {
+    width: 100%;
+    max-width: 520px;
+  }
+
   .mcp-actions {
     display: flex;
     align-items: center;
@@ -103,5 +112,44 @@
         data-prop="ignoreDebugger_"
         aria-label="$i18n{braveAiAutomationIgnoreDebugger}">
     </cr-toggle>
+  </div>
+
+  <div class="mcp-row">
+    <div class="flex cr-padded-text">
+      <div class="label">Profile User-Agent &amp; Sec-CH-UA</div>
+      <div class="secondary">
+        Synchronized User-Agent and Client Hints preset for this profile
+      </div>
+    </div>
+    <select id="uaPresetSelect"
+        class="md-select ua-select"
+        value="[[uaPreset_]]"
+        on-change="onUaPresetChanged_">
+      <option value="default">Default (Google Chrome, current OS)</option>
+      <option value="chrome_windows">Chrome — Windows 10/11 (x64)</option>
+      <option value="chrome_macos">Chrome — macOS</option>
+      <option value="chrome_linux">Chrome — Linux (x64)</option>
+      <option value="chrome_android">Chrome — Android (Mobile)</option>
+      <option value="edge_windows">Microsoft Edge — Windows (x64)</option>
+      <option value="yandex_windows">Yandex Browser — Windows (x64)</option>
+      <option value="yandex_android">Yandex Browser — Android (Mobile)</option>
+      <option value="samsung_android">Samsung Internet — Android</option>
+      <option value="firefox_windows">Firefox — Windows (x64, no Sec-CH-UA)</option>
+      <option value="safari_macos">Safari — macOS (no Sec-CH-UA)</option>
+      <option value="safari_ios">Safari — iPhone iOS (no Sec-CH-UA)</option>
+      <option value="custom">Custom User-Agent</option>
+    </select>
+  </div>
+
+  <div class="mcp-row" hidden="[[!isCustomUa_(uaPreset_)]]">
+    <div class="flex cr-padded-text">
+      <div class="label">Custom User-Agent String</div>
+    </div>
+    <cr-input id="uaCustomInput"
+        class="ua-custom-input"
+        placeholder="Mozilla/5.0 ..."
+        value="{{uaCustom_}}"
+        on-change="onUaCustomChanged_">
+    </cr-input>
   </div>
 </settings-section>

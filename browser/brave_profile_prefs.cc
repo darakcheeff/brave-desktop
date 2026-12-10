@@ -4,6 +4,7 @@
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "brave/browser/brave_profile_prefs.h"
+#include "brave/browser/brave_profile_user_agent_tab_helper.h"
 
 #include <string>
 
@@ -634,6 +635,9 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterBooleanPref(brave_mcp::prefs::kDevToolsIgnorePageDebugger,
                                 true);
 #endif
+
+  registry->RegisterStringPref(kBraveProfileUserAgentPreset, "default");
+  registry->RegisterStringPref(kBraveProfileUserAgentCustom, std::string());
 
   RegisterProfilePrefsForMigration(registry);
 

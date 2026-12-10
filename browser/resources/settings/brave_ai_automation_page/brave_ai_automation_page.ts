@@ -18,6 +18,8 @@ const PREF_MCP_PORT = 'brave.ai_automation.mcp_port';
 const PREF_MCP_TOKEN = 'brave.ai_automation.mcp_token';
 const PREF_STEALTH_CDP = 'brave.ai_automation.stealth_cdp_enabled';
 const PREF_IGNORE_DEBUGGER = 'brave.devtools.ignore_page_debugger';
+const PREF_UA_PRESET = 'brave.profile.user_agent_preset';
+const PREF_UA_CUSTOM = 'brave.profile.user_agent_custom';
 
 const TOGGLE_PREF_MAP: Record<string, string> = {
   mcpEnabled_: PREF_MCP_ENABLED,
@@ -44,6 +46,8 @@ export class SettingsBraveAiAutomationPageElement extends
       mcpToken_: {type: String, value: ''},
       stealthCdp_: {type: Boolean, value: true},
       ignoreDebugger_: {type: Boolean, value: false},
+      uaPreset_: {type: String, value: 'default'},
+      uaCustom_: {type: String, value: ''},
       copiedStatus_: {type: String, value: ''},
     };
   }
@@ -53,6 +57,8 @@ export class SettingsBraveAiAutomationPageElement extends
   private declare mcpToken_: string;
   private declare stealthCdp_: boolean;
   private declare ignoreDebugger_: boolean;
+  private declare uaPreset_: string;
+  private declare uaCustom_: string;
   private declare copiedStatus_: string;
 
   override connectedCallback() {
@@ -64,19 +70,44 @@ export class SettingsBraveAiAutomationPageElement extends
     if (!chrome?.settingsPrivate?.getPref) {
       return;
     }
-    const [mcpEnabled, mcpPort, mcpToken, stealthCdp, ignoreDebugger] =
-        await Promise.all([
-          chrome.settingsPrivate.getPref(PREF_MCP_ENABLED),
-          chrome.settingsPrivate.getPref(PREF_MCP_PORT),
-          chrome.settingsPrivate.getPref(PREF_MCP_TOKEN),
-          chrome.settingsPrivate.getPref(PREF_STEALTH_CDP),
-          chrome.settingsPrivate.getPref(PREF_IGNORE_DEBUGGER),
-        ]);
+    const [
+      mcpEnabled,
+      mcpPort,
+      mcpToken,
+      stealthCdp,
+      ignoreDebugger,
+      uaPreset,
+      uaCustom,
+    ] = await Promise.all([
+      chrome.settingsPrivate.getPref(PREF_MCP_ENABLED),
+      chrome.settingsPrivate.getPref(PREF_MCP_PORT),
+      chrome.settingsPrivate.getPref(PREF_MCP_TOKEN),
+      chrome.settingsPrivate.getPref(PREF_STEALTH_CDP),
+      chrome.settingsPrivate.getPref(PREF_IGNORE_DEBUGGER),
+      chrome.settingsPrivate.getPref(PREF_UA_PRESET),
+      chrome.settingsPrivate.getPref(PREF_UA_CUSTOM),
+    ]);
     if (mcpEnabled) this.mcpEnabled_ = Boolean(mcpEnabled.value);
     if (mcpPort) this.mcpPort_ = String(mcpPort.value);
     if (mcpToken) this.mcpToken_ = String(mcpToken.value || '');
     if (stealthCdp) this.stealthCdp_ = Boolean(stealthCdp.value);
     if (ignoreDebugger) this.ignoreDebugger_ = Boolean(ignoreDebugger.value);
+    if (uaPreset) this.uaPreset_ = String(uaPreset.value || 'default');
+    if (uaCustom) this.uaCustom_ = String(uaCustom.value || '');
+  }
+
+  private isCustomUa_(preset: string): boolean {
+    return preset === 'custom';
+  }
+
+  private onUaPresetChanged_(e: Event) {
+    const select = e.currentTarget as HTMLSelectElement;
+    this.uaPreset_ = select.value || 'default';
+    chrome.settingsPrivate?.setPref(PREF_UA_PRESET, this.uaPreset_);
+  }
+
+  private onUaCustomChanged_() {
+    chrome.settingsPrivate?.setPref(PREF_UA_CUSTOM, this.uaCustom_.trim());
   }
 
   private onToggleChanged_(e: Event) {
