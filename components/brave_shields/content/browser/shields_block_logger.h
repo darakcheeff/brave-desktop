@@ -9,6 +9,7 @@
 #include <deque>
 #include <string>
 
+#include "base/no_destructor.h"
 #include "base/synchronization/lock.h"
 #include "base/values.h"
 
@@ -35,6 +36,8 @@ class ShieldsBlockLogger {
   void Clear();
 
  private:
+  friend class base::NoDestructor<ShieldsBlockLogger>;
+
   ShieldsBlockLogger();
   ~ShieldsBlockLogger();
 
