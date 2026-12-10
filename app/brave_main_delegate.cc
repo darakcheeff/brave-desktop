@@ -131,18 +131,8 @@ void BraveMainDelegate::AppendCommandLineOptions() {
   command_line->AppendSwitchASCII(switches::kLsoUrl, kDummyUrl);
 
 #if BUILDFLAG(IS_LINUX)
-  if (!command_line->HasSwitch("use-gl") &&
-      !command_line->HasSwitch("use-angle")) {
-    command_line->AppendSwitchASCII("use-gl", "angle");
-    command_line->AppendSwitchASCII("use-angle", "gl");
-  }
-  if (!command_line->HasSwitch("enable-gpu-memory-buffer-video-frames")) {
-    command_line->AppendSwitch("disable-gpu-memory-buffer-video-frames");
-  }
-  if (!command_line->HasSwitch(
-          "enable-gpu-memory-buffer-compositor-resources")) {
-    command_line->AppendSwitch("disable-gpu-memory-buffer-compositor-resources");
-  }
+  // Keep GPU acceleration recoverable after transient Mesa/driver resets
+  // without forcing a specific ANGLE backend (let brave://flags choose GL/Vulkan).
   command_line->AppendSwitch("disable-gpu-process-crash-limit");
 #endif
 
