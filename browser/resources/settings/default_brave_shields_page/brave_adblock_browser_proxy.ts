@@ -41,6 +41,21 @@ export enum ErrorCode {
   kNotFound,
 }
 
+export interface BlockLogEntry {
+  timestamp: number
+  url: string
+  tab_host: string
+  resource_type: string
+  action: string
+  rule: string
+}
+
+export interface ImportUserScriptResult {
+  ok: boolean
+  name: string
+  code: number
+}
+
 export interface BraveAdblockBrowserProxy {
   getRegionalLists: () => Promise<FilterList[]>
   enableFilterList: (uuid: string, enabled: boolean) => void
@@ -58,6 +73,15 @@ export interface BraveAdblockBrowserProxy {
   updateCustomScriptlet: (name: string, scriptlet: Scriptlet) =>
     Promise<ErrorCode>
   removeCustomScriptlet: (name: string) => Promise<ErrorCode>
+  getBlockLog: () => Promise<BlockLogEntry[]>
+  clearBlockLog: () => void
+  getCustomQueryParams: () => Promise<string>
+  setCustomQueryParams: (params: string) => void
+  importUserScript: (
+    name: string,
+    code: string,
+    rules: string
+  ) => Promise<ImportUserScriptResult>
   addWebUiListener: (eventName: string, callback: Function) => void
 }
 
@@ -137,6 +161,28 @@ export class BraveAdblockBrowserProxyImpl implements BraveAdblockBrowserProxy {
 
   removeCustomScriptlet (name: string) {
     return sendWithPromise<ErrorCode>('brave_adblock.removeCustomScriptlet', name)
+  }
+
+  getBlockLog () {
+    return sendWithPromise<BlockLogEntry[]>('brave_adblock.getBlockLog')
+  }
+
+  clearBlockLog () {
+    chrome.send('brave_adblock.clearBlockLog')
+  }
+
+  getCustomQueryParams () {
+    return sendWithPromise<string>('brave_adblock.getCustomQueryParams')
+  }
+
+  setCustomQueryParams (params: string) {
+    chrome.send('brave_adblock.setCustomQueryParams', [params])
+  }
+
+  importUserScript (name: string, code: string, rules: string) {
+    return sendWithPromise<ImportUserScriptResult>(
+      'brave_adblock.importUserScript', name, code, rules
+    )
   }
 
   addWebUiListener (eventName: string, callback: Function) {

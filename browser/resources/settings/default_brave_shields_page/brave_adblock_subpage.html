@@ -174,6 +174,57 @@
   #adblock-section .settings-box:first-child {
     border-top: transparent;
   }
+
+  .power-tools-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+
+  .power-tools-textarea {
+    width: 100%;
+    min-height: 64px;
+    box-sizing: border-box;
+    margin-top: 8px;
+    padding: 8px;
+    border-radius: 4px;
+    border: 1px solid var(--table-header-background-color);
+    background: var(--cr-input-background-color, transparent);
+    color: inherit;
+    font-family: monospace;
+    font-size: 12px;
+  }
+
+  .power-tools-status {
+    font-size: 12px;
+    opacity: 0.85;
+  }
+
+  .block-log-box {
+    max-height: 280px;
+    overflow-y: auto;
+    border: 1px solid var(--table-header-background-color);
+    border-radius: 4px;
+    margin-top: 8px;
+    font-family: monospace;
+    font-size: 11px;
+  }
+
+  .block-log-row {
+    display: grid;
+    grid-template-columns: 70px 72px 1fr 180px;
+    gap: 8px;
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--table-header-background-color);
+    word-break: break-all;
+  }
+
+  .block-log-row.header {
+    font-weight: 600;
+    background: var(--table-header-background-color);
+  }
 </style>
 
 <settings-subpage page-title="$i18n{adblockContentFiltersLabel}">
@@ -363,4 +414,90 @@
     </div>
   </div>
 </template>
+
+<div class="settings-box">
+  <div class="flex">
+    <div class="label shields-primary-title">
+      Import .user.js Userscript
+    </div>
+    <div class="label secondary shields-secondary-title">
+      Imports a Tampermonkey/Greasemonkey .user.js file as a Shields scriptlet (with GM_xmlhttpRequest, GM_getValue/setValue, GM_addStyle) and adds @match rules automatically. Built-in scriptlets available: user-unlock-copy-paste, user-always-active, user-unblock-scroll.
+    </div>
+    <div class="power-tools-row">
+      <input
+        id="userScriptFileInput"
+        type="file"
+        accept=".user.js,.js"
+        on-change="handleImportUserScriptFile_"
+      >
+      <span class="power-tools-status">[[userScriptStatus_]]</span>
+    </div>
+  </div>
+</div>
+
+<div class="settings-box">
+  <div class="flex">
+    <div class="label shields-primary-title">
+      Custom URL Query Parameter Cleaner
+    </div>
+    <div class="label secondary shields-secondary-title">
+      Comma- or newline-separated URL query parameters to strip automatically (supports prefix wildcards like utm_*).
+    </div>
+    <textarea
+      id="customQueryParamsInput"
+      class="power-tools-textarea"
+      placeholder="utm_*, fbclid, yclid, custom_ref"
+      value="{{customQueryParams_::input}}"
+    ></textarea>
+    <div class="power-tools-row">
+      <cr-button on-click="handleSaveQueryParams_">Save</cr-button>
+      <span class="power-tools-status">[[queryParamsStatus_]]</span>
+    </div>
+  </div>
+</div>
+
+<div class="settings-box">
+  <div class="flex">
+    <div class="label shields-primary-title">
+      Shields Block Log
+    </div>
+    <div class="label secondary shields-secondary-title">
+      Recent network requests blocked or modified by Brave Shields (ring buffer of last 500 events).
+    </div>
+    <div class="power-tools-row">
+      <cr-button on-click="handleToggleBlockLog_">
+        <template is="dom-if" if="[[!showBlockLog_]]">Show Block Log</template>
+        <template is="dom-if" if="[[showBlockLog_]]">Hide Block Log</template>
+      </cr-button>
+      <template is="dom-if" if="[[showBlockLog_]]">
+        <cr-button on-click="handleRefreshBlockLog_">Refresh</cr-button>
+        <cr-button on-click="handleClearBlockLog_">Clear</cr-button>
+        <cr-input
+          type="text"
+          placeholder="Filter by URL, host, or rule..."
+          value="{{blockLogFilter_}}"
+        ></cr-input>
+      </template>
+    </div>
+    <template is="dom-if" if="[[showBlockLog_]]">
+      <div class="block-log-box">
+        <div class="block-log-row header">
+          <span>Time</span>
+          <span>Type</span>
+          <span>URL</span>
+          <span>Rule</span>
+        </div>
+        <template is="dom-repeat" items="[[blockLog_]]"
+            filter="{{filterBlockLog_(blockLogFilter_)}}" initial-count="50">
+          <div class="block-log-row">
+            <span>[[formatLogTime_(item.timestamp)]]</span>
+            <span>[[item.resource_type]]</span>
+            <span title="[[item.url]]">[[item.url]]</span>
+            <span title="[[item.rule]]">[[item.rule]]</span>
+          </div>
+        </template>
+      </div>
+    </template>
+  </div>
+</div>
 </settings-subpage>

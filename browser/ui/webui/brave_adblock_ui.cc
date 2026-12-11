@@ -457,6 +457,10 @@ void AdblockDOMHandler::HandleImportUserScript(const base::ListValue& args) {
   auto* provider = g_brave_browser_process->ad_block_service()
                        ->custom_resource_provider();
   PrefService* prefs = Profile::FromWebUI(web_ui())->GetPrefs();
+  if (prefs &&
+      prefs->FindPreference(brave_shields::prefs::kAdBlockDeveloperMode)) {
+    prefs->SetBoolean(brave_shields::prefs::kAdBlockDeveloperMode, true);
+  }
   provider->AddResource(
       prefs, base::Value(std::move(resource)),
       base::BindOnce(&AdblockDOMHandler::OnUserScriptImported,

@@ -19,6 +19,7 @@ import {
 import {BaseMixin} from '../base_mixin.js'
 
 import {
+  BlockLogEntry,
   BraveAdblockBrowserProxy,
   BraveAdblockBrowserProxyImpl,
   FilterList,
@@ -58,7 +59,31 @@ class AdBlockSubpage extends AdBlockSubpageBase {
       shouldShowCustomFilters_: Boolean,
       shouldShowCustomScriptlets_: Boolean,
       customScriptlets_: Array,
-      developerModePref_: Object
+      developerModePref_: Object,
+      customQueryParams_: {
+        type: String,
+        value: ''
+      },
+      queryParamsStatus_: {
+        type: String,
+        value: ''
+      },
+      userScriptStatus_: {
+        type: String,
+        value: ''
+      },
+      blockLog_: {
+        type: Array,
+        value: () => []
+      },
+      blockLogFilter_: {
+        type: String,
+        value: ''
+      },
+      showBlockLog_: {
+        type: Boolean,
+        value: false
+      }
     }
   }
 
@@ -78,6 +103,12 @@ class AdBlockSubpage extends AdBlockSubpageBase {
   private declare shouldShowCustomScriptlets_: boolean
   private declare customScriptlets_: Scriptlet[]
   private declare developerModePref_: chrome.settingsPrivate.PrefObject<boolean>
+  private declare customQueryParams_: string
+  private declare queryParamsStatus_: string
+  private declare userScriptStatus_: string
+  private declare blockLog_: BlockLogEntry[]
+  private declare blockLogFilter_: string
+  private declare showBlockLog_: boolean
 
   private browserProxy_: BraveAdblockBrowserProxy =
     BraveAdblockBrowserProxyImpl.getInstance()
@@ -107,6 +138,10 @@ class AdBlockSubpage extends AdBlockSubpageBase {
 
     this.browserProxy_.getCustomScriptlets().then((value: Scriptlet[]) => {
       this.customScriptlets_ = value
+    })
+
+    this.browserProxy_.getCustomQueryParams().then((value: string) => {
+      this.customQueryParams_ = value || ''
     })
 
     this.browserProxy_.addWebUiListener(
@@ -245,6 +280,124 @@ class AdBlockSubpage extends AdBlockSubpageBase {
   private isLastAttemptFailed_(item: SubscriptionInfo) {
     return item.last_successful_update_attempt !== 0 &&
            item.last_successful_update_attempt === item.last_update_attempt
+  }
+
+  private handleSaveQueryParams_() {
+    this.browserProxy_.setCustomQueryParams(this.customQueryParams_ || '')
+    this.queryParamsStatus_ = 'Saved'
+    setTimeout(() => {
+      this.queryParamsStatus_ = ''
+    }, 2500)
+  }
+
+  private handleImportUserScriptFile_(e: Event) {
+    const input = e.target as HTMLInputElement
+    const file = input.files && input.files[0]
+    if (!file) {
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const text = String(reader.result || '')
+      const metaMatch = text.match(
+        /\/\/\s*==UserScript==([\s\S]*?)\/\/\s*==\/UserScript==/i)
+      let name = file.name.replace(/\.user\.js$/i, '').replace(/\.js$/i, '')
+      const domains: string[] = []
+      if (metaMatch) {
+        const lines = metaMatch[1].split(/\r?\n/)
+        for (const line of lines) {
+          const nm = line.match(/^\s*\/\/\s*@name\s+(.+)$/i)
+          if (nm && nm[1].trim()) {
+            name = nm[1].trim()
+          }
+          const mm = line.match(/^\s*\/\/\s*@(?:match|include)\s+(.+)$/i)
+          if (mm && mm[1].trim()) {
+            const pattern = mm[1].trim()
+            if (pattern === '*' || pattern === '*://*/*' ||
+                pattern === 'http://*/*' || pattern === 'https://*/*') {
+              domains.push('*')
+            } else {
+              const hostMatch = pattern.match(
+                /^(?:https?|\*):\/\/(?:\*\.)?([^/:*]+)/i)
+              if (hostMatch && hostMatch[1]) {
+                domains.push(hostMatch[1].toLowerCase())
+              }
+            }
+          }
+        }
+      }
+      const slugBase = name.toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'script'
+      const scriptletToken = slugBase.startsWith('user-')
+        ? slugBase
+        : 'user-' + slugBase
+      const uniqueDomains = Array.from(new Set(domains))
+      const rules = uniqueDomains.length === 0 || uniqueDomains.includes('*')
+        ? `*##+js(${scriptletToken})`
+        : uniqueDomains.map(d => `${d}##+js(${scriptletToken})`).join('\n')
+      const body = text.replace(
+        /\/\/\s*==UserScript==[\s\S]*?\/\/\s*==\/UserScript==/i, '').trim()
+
+      this.browserProxy_.importUserScript(scriptletToken, body, rules)
+        .then((res) => {
+          if (res && res.ok) {
+            this.userScriptStatus_ =
+              `Imported ${res.name} (${uniqueDomains.length || 1} rule(s))`
+            this.browserProxy_.getCustomScriptlets().then((v: Scriptlet[]) => {
+              this.customScriptlets_ = v
+            })
+            this.browserProxy_.getCustomFilters().then((v: string) => {
+              this.customFilters_ = v
+            })
+          } else {
+            this.userScriptStatus_ =
+              `Import failed (code ${res ? res.code : '?'})`
+          }
+        })
+    }
+    reader.readAsText(file)
+    input.value = ''
+  }
+
+  private handleToggleBlockLog_() {
+    this.showBlockLog_ = !this.showBlockLog_
+    if (this.showBlockLog_) {
+      this.handleRefreshBlockLog_()
+    }
+  }
+
+  private handleRefreshBlockLog_() {
+    this.browserProxy_.getBlockLog().then((entries: BlockLogEntry[]) => {
+      this.blockLog_ = (entries || []).slice().reverse()
+    })
+  }
+
+  private handleClearBlockLog_() {
+    this.browserProxy_.clearBlockLog()
+    this.blockLog_ = []
+  }
+
+  private filterBlockLog_(query: string) {
+    if (!query || !query.trim()) {
+      return null
+    }
+    const q = query.trim().toLowerCase()
+    return (entry: BlockLogEntry) => {
+      return (entry.url || '').toLowerCase().includes(q) ||
+             (entry.tab_host || '').toLowerCase().includes(q) ||
+             (entry.rule || '').toLowerCase().includes(q) ||
+             (entry.resource_type || '').toLowerCase().includes(q)
+    }
+  }
+
+  private formatLogTime_(ts: number) {
+    if (!ts) return ''
+    try {
+      return new Date(ts).toLocaleTimeString()
+    } catch {
+      return ''
+    }
   }
 }
 

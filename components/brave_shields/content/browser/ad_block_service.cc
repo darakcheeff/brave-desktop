@@ -38,6 +38,7 @@
 #include "brave/components/brave_shields/core/common/features.h"
 #include "brave/components/brave_shields/core/common/pref_names.h"
 #include "brave/components/constants/brave_switches.h"
+#include "brave/components/query_filter/browser/utils.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
@@ -271,6 +272,12 @@ AdBlockService::AdBlockService(
       std::make_unique<SourceProviderObserver>(
           make_on_resources_loaded_callback, resource_provider_.get(),
           filters_provider_manager_.get(), false, debug_mode, task_runner_);
+
+  if (local_state_ &&
+      local_state_->FindPreference(prefs::kShieldsCustomQueryParams)) {
+    query_filter::SetCustomQueryFilterParams(
+        local_state_->GetString(prefs::kShieldsCustomQueryParams));
+  }
 }
 
 AdBlockService::~AdBlockService() = default;

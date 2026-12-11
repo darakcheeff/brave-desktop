@@ -61,6 +61,16 @@ class BraveAdBlockHandler
   void OnScriptletUpdateStatus(
       const std::string& callback_id,
       brave_shields::AdBlockCustomResourceProvider::ErrorCode error_code);
+  void GetBlockLog(const base::ListValue& args);
+  void ClearBlockLog(const base::ListValue& args);
+  void GetCustomQueryParams(const base::ListValue& args);
+  void SetCustomQueryParams(const base::ListValue& args);
+  void ImportUserScript(const base::ListValue& args);
+  void OnUserScriptImported(
+      const std::string& callback_id,
+      const std::string& resource_name,
+      const std::string& rules_to_append,
+      brave_shields::AdBlockCustomResourceProvider::ErrorCode code);
 
   void RefreshSubscriptionsList();
   void RefreshCustomFilters();
