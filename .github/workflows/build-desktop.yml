@@ -73,7 +73,8 @@ jobs:
 
       - name: Setup PNPM & depot_tools
         run: |
-          corepack enable || npm install -g pnpm@latest --no-fund --no-audit
+          corepack disable || true
+          npm install -g pnpm@12 --no-fund --no-audit
           if [ ! -d "$HOME/depot_tools" ]; then
             git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$HOME/depot_tools"
           fi
