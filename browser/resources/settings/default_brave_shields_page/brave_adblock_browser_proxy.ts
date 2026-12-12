@@ -43,11 +43,10 @@ export enum ErrorCode {
 
 export interface BlockLogEntry {
   timestamp: number
-  url: string
-  tab_host: string
-  resource_type: string
-  action: string
-  rule: string
+  tabOrigin: string
+  blockedUrl: string
+  resourceType: string
+  filter: string
 }
 
 export interface ImportUserScriptResult {

@@ -369,7 +369,7 @@ class AdBlockSubpage extends AdBlockSubpageBase {
 
   private handleRefreshBlockLog_() {
     this.browserProxy_.getBlockLog().then((entries: BlockLogEntry[]) => {
-      this.blockLog_ = (entries || []).slice().reverse()
+      this.blockLog_ = entries || []
     })
   }
 
@@ -384,10 +384,10 @@ class AdBlockSubpage extends AdBlockSubpageBase {
     }
     const q = query.trim().toLowerCase()
     return (entry: BlockLogEntry) => {
-      return (entry.url || '').toLowerCase().includes(q) ||
-             (entry.tab_host || '').toLowerCase().includes(q) ||
-             (entry.rule || '').toLowerCase().includes(q) ||
-             (entry.resource_type || '').toLowerCase().includes(q)
+      return (entry.blockedUrl || '').toLowerCase().includes(q) ||
+             (entry.tabOrigin || '').toLowerCase().includes(q) ||
+             (entry.filter || '').toLowerCase().includes(q) ||
+             (entry.resourceType || '').toLowerCase().includes(q)
     }
   }
 
