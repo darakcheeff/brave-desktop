@@ -239,11 +239,6 @@ public class BrowserViewController: UIViewController {
     return toolbar ?? topToolbar
   }
 
-  // Keep track of allowed `URLRequest`s from `webView(_:decidePolicyFor:decisionHandler:)` so
-  // that we can obtain the originating `URLRequest` when a `URLResponse` is received. This will
-  // allow us to re-trigger the `URLRequest` if the user requests a file to be downloaded.
-  var pendingRequests = [String: URLRequest]()
-
   let downloadQueue = DownloadQueue()
 
   private var cancellables: Set<AnyCancellable> = []
@@ -471,6 +466,9 @@ public class BrowserViewController: UIViewController {
     coordinator.animate(
       alongsideTransition: { context in
         self.braveTalkJitsiCoordinator.resetPictureInPictureBounds(.init(size: size))
+        if #available(iOS 27.1, *) {
+          self.setNeedsUpdateOfVerticalBarConfiguration()
+        }
       }
     )
   }
@@ -622,7 +620,6 @@ public class BrowserViewController: UIViewController {
     AppReviewManager.shared.processMainCriteria(for: .daysInUse)
 
     // P3A Record
-    maybeRecordInitialShieldsP3A()
     recordVPNUsageP3A(vpnEnabled: BraveVPN.isConnected)
     recordAccessibilityDisplayZoomEnabledP3A()
     recordAccessibilityDocumentsDirectorySizeP3A()
@@ -718,7 +715,7 @@ public class BrowserViewController: UIViewController {
     if #unavailable(iOS 26.0) {
       return view.safeAreaInsets.top.isZero
     }
-    return isUsingBottomBar || view.safeAreaInsets.top.isZero
+    return true
   }
 
   @available(iOS 26.0, *)
@@ -736,8 +733,10 @@ public class BrowserViewController: UIViewController {
       minViewportInset.bottom = footer.bounds.height + collapsedURLBarView.bounds.height
       maxViewportInset.bottom = footer.bounds.height + header.expandedBarStackView.bounds.height
     } else {
-      minViewportInset.top = view.safeAreaInsets.top + collapsedURLBarView.bounds.height
-      maxViewportInset.top = view.safeAreaInsets.top + header.expandedBarStackView.bounds.height
+      // The header extends to the top edge of the screen and insets its own contents, which may not
+      // match the top safe area inset
+      minViewportInset.top = header.contentInsets.top + collapsedURLBarView.bounds.height
+      maxViewportInset.top = header.contentInsets.top + header.expandedBarStackView.bounds.height
       minViewportInset.bottom = footer.bounds.height
       maxViewportInset.bottom = footer.bounds.height
     }
@@ -845,6 +844,9 @@ public class BrowserViewController: UIViewController {
           self.bottomBarKeyboardBackground.backgroundColor =
             self.privateBrowsingManager.browserColors.chromeBackground
           self.setNeedsStatusBarAppearanceUpdate()
+          if #available(iOS 27.1, *) {
+            self.setNeedsUpdateOfVerticalBarConfiguration()
+          }
         }
       }
     )
@@ -1052,6 +1054,19 @@ public class BrowserViewController: UIViewController {
     }
   }
 
+  @available(iOS 27.1, *)
+  public override var preferredVerticalBarBehavior: UIVerticalBarBehavior {
+    guard let effectiveGeometry = view.window?.windowScene?.effectiveGeometry else {
+      return .automatic
+    }
+    if view.traitCollection.horizontalSizeClass == .regular
+      || effectiveGeometry.interfaceOrientation.isLandscape
+    {
+      return .disabled
+    }
+    return .automatic
+  }
+
   override public func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = UIColor(braveSystemName: .containerBackground)
@@ -1064,7 +1079,7 @@ public class BrowserViewController: UIViewController {
     // Add views
     view.addSubview(webViewContainerBackdrop)
     view.addSubview(webViewContainer)
-    header.expandedBarStackView.addArrangedSubview(topToolbar)
+    header.barContentView = topToolbar
     header.collapsedBarContainerView.addSubview(collapsedURLBarView)
 
     addChild(tabsBar)
@@ -1191,9 +1206,7 @@ public class BrowserViewController: UIViewController {
     if profileController.profile.prefs.isBraveVPNAvailable {
       Task.delayed(bySeconds: 1.0) { @MainActor in
         // Refresh Skus VPN Credentials before loading VPN state
-        let skusService = Skus.SkusServiceFactory.get(
-          privateMode: self.privateBrowsingManager.isPrivateBrowsing
-        )
+        let skusService = Skus.SkusServiceFactory.get(profile: self.profileController.profile)
         await skusService?.refreshSkusCredentials()
 
         self.vpnProductInfo.load()
@@ -1407,7 +1420,7 @@ public class BrowserViewController: UIViewController {
 
   private func setupConstraints() {
     toolbarLayoutGuide.snp.makeConstraints {
-      self.toolbarTopConstraint = $0.top.equalTo(view.safeArea.top).constraint
+      self.toolbarTopConstraint = $0.top.equalTo(view).constraint
       self.toolbarBottomConstraint = $0.bottom.equalTo(view).constraint
       $0.leading.trailing.equalTo(view)
     }
@@ -1464,6 +1477,12 @@ public class BrowserViewController: UIViewController {
       )
     }
 
+    // The header is moved upwards while collapsing which alters its safe area and layout regions, so
+    // only update the insets of its contents while it is fully expanded
+    if !isUsingBottomBar, header.frame.minY == view.bounds.minY {
+      header.updateContentInsets()
+    }
+
     toolbarVisibilityViewModel.transitionDistance =
       header.expandedBarStackView.bounds.height - header.collapsedBarContainerView.bounds.height
     // Since the height of the WKWebView changes while collapsing we need to use a stable value to determine
@@ -1471,8 +1490,11 @@ public class BrowserViewController: UIViewController {
     // that safe area
     toolbarVisibilityViewModel.minimumCollapsableContentHeight =
       view.bounds.height - view.safeAreaInsets.top
+    // When using a top bar the header extends to the top edge of the screen, so exclude the space
+    // above its contents
     toolbarVisibilityViewModel.minimumCollapsableTransitionDistance =
-      header.bounds.height + footer.bounds.height
+      header.bounds.height - (isUsingBottomBar ? 0 : header.contentInsets.top)
+      + footer.bounds.height
 
     if #available(iOS 26.0, *) {
       updateWebViewObscuredInsets()
@@ -1645,7 +1667,7 @@ public class BrowserViewController: UIViewController {
         make.left.right.equalTo(self.view)
 
         if self.isUsingBottomBar {
-          make.top.equalTo(self.readerModeBar?.snp.bottom ?? self.toolbarLayoutGuide.snp.top)
+          make.top.equalTo(self.readerModeBar?.snp.bottom ?? self.view.safeArea.top)
         } else {
           make.top.equalTo(self.readerModeBar?.snp.bottom ?? self.header.snp.bottom)
         }
@@ -1712,7 +1734,7 @@ public class BrowserViewController: UIViewController {
     // The home controller may change sizes if we tap the URL bar while on about:home.
     pageOverlayLayoutGuide.snp.remakeConstraints { make in
       if self.isUsingBottomBar {
-        make.top.equalTo(readerModeBar?.snp.bottom ?? self.toolbarLayoutGuide)
+        make.top.equalTo(readerModeBar?.snp.bottom ?? self.view.safeArea.top)
       } else {
         make.top.equalTo(readerModeBar?.snp.bottom ?? self.header.snp.bottom)
       }
@@ -2189,7 +2211,12 @@ public class BrowserViewController: UIViewController {
         // This let's the user spam the Cmd+T button without lots of responder changes.
         guard freshTab === self.tabManager.selectedTab else { return }
         if let text = searchText {
-          self.processAddressBar(text: text)
+          // Externally supplied text must never be treated as a URL, as that would allow
+          // external apps to navigate to privileged schemes such as chrome://
+          self.submitSearchText(text)
+          if !self.privateBrowsingManager.isPrivateBrowsing {
+            RecentSearch.addItem(type: .text, text: text, websiteUrl: nil)
+          }
         } else {
           self.focusURLBar()
         }
@@ -2326,6 +2353,12 @@ public class BrowserViewController: UIViewController {
       }
     }
     return super.preferredStatusBarStyle
+  }
+
+  /// Align with Safari. Swipe in middle of horizontal edges will use stage
+  /// manager, otherwise edge swipes will use Brave back/forward actions
+  public override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge {
+    [.left, .right]
   }
 
   func updateStatusBarOverlayColor() {
@@ -2556,10 +2589,8 @@ extension BrowserViewController: SettingsDelegate {
       let factor = index / 1000
       let dateAdded =
         factor == 0 ? Date() : Calendar.current.date(byAdding: .day, value: -factor, to: Date())!
-      profileController.historyAPI.add(
-        url: url,
-        title: "QA-History - BraveSearch - \(index)",
-        dateAdded: dateAdded
+      profileController.historyAPI.addHistory(
+        HistoryNode(url: url, title: "QA-History - BraveSearch - \(index)", dateAdded: dateAdded)
       )
     }
   }
@@ -2636,12 +2667,12 @@ extension BrowserViewController: WalletTabHelperDelegate {
     removeWalletNotificationAndClearOrigin()
     WalletProviderPermissionRequestsManager.shared.cancelAllPendingRequests(for: [coin])
     WalletProviderAccountCreationRequestManager.shared.cancelAllPendingRequests(coins: [coin])
-    let privateMode = privateBrowsingManager.isPrivateBrowsing
+    var profile = profileController.profile
+    if privateBrowsingManager.isPrivateBrowsing {
+      profile = profile.offTheRecordProfile
+    }
     if let cryptoStore = self.walletStore?.cryptoStore
-      ?? CryptoStore.from(
-        ipfsApi: profileController.ipfsAPI,
-        privateMode: privateMode
-      )
+      ?? CryptoStore.from(profile: profile)
     {
       cryptoStore.rejectAllPendingWebpageRequests()
     }
@@ -2679,15 +2710,15 @@ extension BrowserViewController: WalletTabHelperDelegate {
 
   @MainActor
   private func isPendingRequestAvailable() async -> Bool {
-    let privateMode = privateBrowsingManager.isPrivateBrowsing
     // If we have an open `WalletStore`, use that so we can assign the pending request if the wallet is open,
     // which allows us to store the new `PendingRequest` triggering a modal presentation for that request.
+    var profile = profileController.profile
+    if privateBrowsingManager.isPrivateBrowsing {
+      profile = profile.offTheRecordProfile
+    }
     guard
       let cryptoStore = self.walletStore?.cryptoStore
-        ?? CryptoStore.from(
-          ipfsApi: profileController.ipfsAPI,
-          privateMode: privateMode
-        )
+        ?? CryptoStore.from(profile: profile)
     else {
       return false
     }
@@ -3060,14 +3091,12 @@ extension BrowserViewController: PreferencesObserver {
       tabManager.reloadSelectedTab()
     case Preferences.Shields.blockAdsAndTrackingLevelRaw.key:
       tabManager.reloadSelectedTab()
-      recordGlobalAdBlockShieldsP3A()
       // Global shield setting changed, reset selectors cache.
       tabManager.allTabs.forEach({
         $0.cosmeticFilteringTabHelper?.resetSelectorsCache()
       })
     case Preferences.Shields.fingerprintingProtection.key:
       tabManager.reloadSelectedTab()
-      recordGlobalFingerprintingShieldsP3A()
     case Preferences.General.defaultPageZoomLevel.key:
       tabManager.allTabs.forEach({
         guard let url = $0.visibleURL else { return }
@@ -3176,6 +3205,19 @@ extension BrowserViewController {
   }
 
   public func submitSearchText(_ text: String, isBraveSearchPromotion: Bool = false) {
+    if FeatureList.kUseChromiumSearchEngines.enabled {
+      if let searchURL = templateURLSearchURL(
+        for: text,
+        isBraveSearchPromotion: isBraveSearchPromotion,
+        isWidgetSearchAttribution: tabManager.selectedTab?.widgetSearchTabHelper != nil
+      ) {
+        finishEditingAndSubmit(searchURL)
+      } else {
+        assertionFailure("Couldn't generate search URL: \(text)")
+      }
+      return
+    }
+
     var engine = profile.searchEngines.defaultEngine(
       forType: privateBrowsingManager.isPrivateBrowsing ? .privateMode : .standard
     )
@@ -3270,7 +3312,7 @@ extension BrowserViewController: UIScreenshotServiceDelegate {
     rect.origin.y = scrollView.contentSize.height - rect.height - scrollView.contentOffset.y
 
     do {
-      let data = try await tab.createFullPagePDF()
+      let data = try await tab.createPDF(rect: .null)
       return (data, 0, data != nil ? rect : .zero)
     } catch {
       return (nil, 0, .zero)

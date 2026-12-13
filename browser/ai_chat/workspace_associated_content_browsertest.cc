@@ -8,6 +8,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <variant>
 #include <vector>
 
 #include "base/command_line.h"
@@ -68,6 +70,11 @@ class WorkspaceAssociatedContentBrowserTest : public InProcessBrowserTest {
   ~WorkspaceAssociatedContentBrowserTest() override = default;
 
  protected:
+  // Where a PRE_ test leaves what the test after the restart needs.
+  base::FilePath GetRestoreStatePath(std::string_view name) {
+    return browser()->GetProfile()->GetPath().AppendASCII(name);
+  }
+
   void SetUpOnMainThread() override {
     InProcessBrowserTest::SetUpOnMainThread();
     base::ScopedAllowBlockingForTesting allow_blocking;
@@ -597,6 +604,48 @@ IN_PROC_BROWSER_TEST_F(WorkspaceAssociatedContentBrowserTest,
   EXPECT_EQ(u"Leo Workspace", web_contents->GetTitle());
 }
 
+IN_PROC_BROWSER_TEST_F(WorkspaceAssociatedContentBrowserTest,
+                       PRE_RestoredWorkspaceKeepsFolderAccess) {
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  // The folder must outlive this test, so it can't be in |temp_dir_|, and File
+  // System Access blocks the profile directory.
+  base::FilePath folder;
+  ASSERT_TRUE(
+      base::CreateNewTempDirectory(FILE_PATH_LITERAL("workspace"), &folder));
+  auto* content = CreateContent(folder);
+  ASSERT_TRUE(WaitForStoredHandle(content));
+  ASSERT_TRUE(base::WriteFile(GetRestoreStatePath("workspace_url"),
+                              content->url().spec()));
+  ASSERT_TRUE(base::WriteFile(GetRestoreStatePath("workspace_folder"),
+                              folder.AsUTF8Unsafe()));
+}
+
+// After a restart, the restored page reopens its folder from the handle it
+// saved, with the access it was granted when the workspace was created.
+IN_PROC_BROWSER_TEST_F(WorkspaceAssociatedContentBrowserTest,
+                       RestoredWorkspaceKeepsFolderAccess) {
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  std::string workspace_url;
+  std::string folder;
+  ASSERT_TRUE(base::ReadFileToString(GetRestoreStatePath("workspace_url"),
+                                     &workspace_url));
+  ASSERT_TRUE(
+      base::ReadFileToString(GetRestoreStatePath("workspace_folder"), &folder));
+
+  auto content = WorkspaceAssociatedContent::CreateFromUrl(
+      GURL(workspace_url), /*content_uuid=*/std::nullopt,
+      browser()->GetProfile(), base::DoNothing());
+  ASSERT_TRUE(content);
+  ASSERT_TRUE(content::WaitForLoadStop(content->GetWebContentsForTesting()));
+  EXPECT_EQ("granted", content::EvalJs(content->GetWebContentsForTesting(),
+                                       base::StrCat({kGetStoredHandleJs, R"JS(
+          .then(handle => handle.queryPermission({mode: 'readwrite'}))
+      )JS"})));
+
+  EXPECT_TRUE(
+      base::DeletePathRecursively(base::FilePath::FromUTF8Unsafe(folder)));
+}
+
 // Fixture for the page-side half of the pipeline, which needs WebMCP so that
 // the workspace page can register its tools.
 class WorkspaceAssociatedContentWebMcpBrowserTest
@@ -664,6 +713,44 @@ IN_PROC_BROWSER_TEST_F(WorkspaceAssociatedContentWebMcpBrowserTest,
   EXPECT_THAT(names, ::testing::UnorderedElementsAre(
                          "view", "str_replace_based_edit_tool", "grep", "glob",
                          "append_file"));
+}
+
+// An empty workspace can only reach its own OPFS, so its tools run without
+// asking.
+IN_PROC_BROWSER_TEST_F(WorkspaceAssociatedContentWebMcpBrowserTest,
+                       OpfsWorkspaceToolsDoNotRequirePermission) {
+  // Owned here, as in RegistersAllToolsByThePageBeingReady.
+  auto content = std::make_unique<WorkspaceAssociatedContent>(
+      /*folder_path=*/std::nullopt, browser()->GetProfile(), base::DoNothing());
+  ASSERT_TRUE(base::test::RunUntil([&] { return content->tools_attached(); }));
+
+  base::test::TestFuture<std::vector<std::unique_ptr<Tool>>> tools;
+  content->GetContentTools(tools.GetCallback());
+  ASSERT_FALSE(tools.Get().empty());
+  auto tool_use = mojom::ToolUseEvent::New();
+  for (const auto& tool : tools.Get()) {
+    auto result = tool->RequiresUserInteractionBeforeHandling(*tool_use);
+    ASSERT_TRUE(std::holds_alternative<bool>(result)) << tool->Name();
+    EXPECT_FALSE(std::get<bool>(result)) << tool->Name();
+  }
+}
+
+// A workspace with a user-picked folder can change real files, so its tools
+// still ask.
+IN_PROC_BROWSER_TEST_F(WorkspaceAssociatedContentWebMcpBrowserTest,
+                       FolderWorkspaceToolsRequirePermission) {
+  auto* content = CreateContent(CreateWorkspaceFolder());
+  ASSERT_TRUE(base::test::RunUntil([&] { return content->tools_attached(); }));
+
+  base::test::TestFuture<std::vector<std::unique_ptr<Tool>>> tools;
+  content->GetContentTools(tools.GetCallback());
+  ASSERT_FALSE(tools.Get().empty());
+  auto tool_use = mojom::ToolUseEvent::New();
+  for (const auto& tool : tools.Get()) {
+    EXPECT_TRUE(std::holds_alternative<mojom::PermissionChallengePtr>(
+        tool->RequiresUserInteractionBeforeHandling(*tool_use)))
+        << tool->Name();
+  }
 }
 
 // The viewer has no tools of its own. It is a cross-origin iframe without

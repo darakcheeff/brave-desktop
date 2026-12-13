@@ -1,0 +1,13 @@
+diff --git a/chrome/browser/ui/extensions/hosted_app_browsertest.cc b/chrome/browser/ui/extensions/hosted_app_browsertest.cc
+index 6068da43edc0a30d4f6e7d1c462f7698ee87977a..e4b26cc4fad1544ad80194e508ed7ac8f06f3871 100644
+--- a/chrome/browser/ui/extensions/hosted_app_browsertest.cc
++++ b/chrome/browser/ui/extensions/hosted_app_browsertest.cc
+@@ -1976,7 +1976,7 @@ class HostedAppJitTestBase : public HostedAppProcessModelTest {
+    public:
+     // A custom ContentBrowserClient to selectively turn off JIT for certain
+     // sites.
+-    class JitChromeContentBrowserClient : public ChromeContentBrowserClient {
++    class JitChromeContentBrowserClient : public BraveContentBrowserClient {
+      public:
+       explicit JitChromeContentBrowserClient(bool jit_disabled_default)
+           : is_jit_disabled_by_default_(jit_disabled_default) {}

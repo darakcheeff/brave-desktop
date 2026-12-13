@@ -76,6 +76,17 @@ public class BraveAppearanceSearchIndexTest {
         assertNull(getEntry(AppearanceSettingsFragment.PREF_TAB_POSITION));
     }
 
+    // The bookmark bar is not available on a phone, and the screen inflates two rows for it.
+    @Test
+    @SmallTest
+    @Restriction(DeviceFormFactor.PHONE)
+    public void testBookmarkBarNotIndexed() {
+        buildIndex();
+
+        assertNull(getEntry(AppearanceSettingsFragment.PREF_BOOKMARK_BAR));
+        assertNull(getEntry(AppearanceSettingsFragment.PREF_BOOKMARK_BAR_SWITCH));
+    }
+
     // The row is retitled on the screen when the bottom bar moves the address bar settings here.
     @Test
     @SmallTest
@@ -87,6 +98,18 @@ public class BraveAppearanceSearchIndexTest {
         SettingsIndexData.Entry entry = getEntry(AppearanceSettingsFragment.PREF_TOOLBAR_SHORTCUT);
         assertNotNull(entry);
         assertEquals(mContext.getString(R.string.address_bar_shortcut), entry.title);
+    }
+
+    @Test
+    @SmallTest
+    @Restriction(DeviceFormFactor.PHONE)
+    @EnableFeatures(ChromeFeatureList.ANDROID_BOTTOM_BAR)
+    public void testBottomBarSwitchRetitledWithAndroidBottomBar() {
+        buildIndex();
+
+        SettingsIndexData.Entry entry = getEntry(AppearanceSettingsFragment.PREF_BOTTOM_BAR_SWITCH);
+        assertNotNull(entry);
+        assertEquals(mContext.getString(R.string.brave_bottom_bar_setting_title), entry.title);
     }
 
     private void buildIndex() {

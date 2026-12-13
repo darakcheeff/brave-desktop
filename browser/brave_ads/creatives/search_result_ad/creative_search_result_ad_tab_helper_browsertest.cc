@@ -37,6 +37,7 @@
 #include "net/test/embedded_test_server/embedded_test_server.h"
 #include "net/test/embedded_test_server/request_handler_util.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "url/gurl.h"
 
 // pnpm test brave_browser_tests --filter=BraveAds*
@@ -126,11 +127,11 @@ mojom::CreativeSearchResultAdInfoPtr GenerateCreativeSearchResultAd(
   mojom_creative_ad->description = base::StrCat({"data-description", index});
   mojom_creative_ad->value = 0.5 + static_cast<double>(ad_index);
 
-  auto mojom_conversion = mojom::CreativeSetConversionInfo::New();
+  auto mojom_conversion = mojom::CampaignConversionInfo::New();
   mojom_conversion->url_pattern =
       base::StrCat({"data-conversion-url-pattern-value", index});
   mojom_conversion->observation_window = base::Days(ad_index);
-  mojom_creative_ad->creative_set_conversion = std::move(mojom_conversion);
+  mojom_creative_ad->campaign_conversion = std::move(mojom_conversion);
 
   return mojom_creative_ad;
 }
@@ -424,7 +425,7 @@ IN_PROC_BROWSER_TEST_F(BraveAdsCreativeSearchResultAdTabHelperTest,
   const GURL url =
       https_server().GetURL(kAllowedDomain, kSearchResultClickedUrlPath);
   ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
-      browser(), url, WindowOpenDisposition::kNewBackgroundTab,
+      browser(), url, ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
       ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
 
   run_loop.Run();
@@ -464,7 +465,7 @@ IN_PROC_BROWSER_TEST_F(BraveAdsCreativeSearchResultAdTabHelperTest,
   const GURL url =
       https_server().GetURL(kAllowedDomain, kSearchResultClickedUrlPath);
   ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
-      browser(), url, WindowOpenDisposition::kNewWindow,
+      browser(), url, ui::mojom::WindowOpenDisposition::kNewWindow,
       ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
 
   run_loop.Run();

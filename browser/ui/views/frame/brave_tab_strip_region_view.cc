@@ -11,6 +11,7 @@
 #include "base/functional/bind.h"
 #include "brave/browser/ui/tabs/brave_tab_prefs.h"
 #include "brave/browser/ui/tabs/public/vertical_tab_controller.h"
+#include "brave/browser/ui/toolbars_small_icons.h"
 #include "brave/browser/ui/views/tabs/brave_tab_container.h"
 #include "brave/browser/ui/views/tabs/brave_tab_strip.h"
 #include "brave/browser/ui/views/workspaces/workspaces_bubble_controller.h"
@@ -112,11 +113,11 @@ void BraveTabStripScrollButton::UpdateIcon() {
   auto* cp = GetColorProvider();
   CHECK(cp);
 
-  SetImageModel(
-      STATE_DISABLED,
-      ui::ImageModel::FromVectorIcon(
-          icon_.get(),
-          cp->GetColor(kColorNewTabButtonCRForegroundFrameInactive), 16));
+  SetImageModel(STATE_DISABLED,
+                ui::ImageModel::FromVectorIcon(
+                    icon_.get(),
+                    cp->GetColor(kColorNewTabButtonCRForegroundFrameInactive),
+                    brave::GetToolbarsIconSize().value_or(16)));
 }
 
 bool BraveTabStripScrollButton::OnMousePressed(const ui::MouseEvent& event) {
@@ -261,9 +262,9 @@ void BraveHorizontalTabStripRegionView::CreateScrollButtonsIfNeeded() {
   tab_scroll_next_button_->SetFlipCanvasOnPaintForRTLUI(true);
 
   tab_scroll_previous_button_->SetTooltipText(
-      l10n_util::GetStringUTF16(IDS_TOOLTIP_TAB_SCROLL_LEADING));
+      l10n_util::GetStringUTF16(IDS_ACCNAME_TAB_SCROLL_LEADING));
   tab_scroll_next_button_->SetTooltipText(
-      l10n_util::GetStringUTF16(IDS_TOOLTIP_TAB_SCROLL_TRAILING));
+      l10n_util::GetStringUTF16(IDS_ACCNAME_TAB_SCROLL_TRAILING));
   tab_scroll_previous_button_->GetViewAccessibility().SetName(
       l10n_util::GetStringUTF16(IDS_ACCNAME_TAB_SCROLL_LEADING));
   tab_scroll_next_button_->GetViewAccessibility().SetName(

@@ -34,6 +34,7 @@
 #include "brave/components/sidebar/browser/sidebar_service.h"
 #include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
+#include "chrome/browser/infobars/confirm_infobar_creation_allowlist.h"
 #include "chrome/browser/infobars/confirm_infobar_creator.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_command_controller.h"
@@ -91,8 +92,9 @@ class TestInfoBarDelegate : public ConfirmInfoBarDelegate {
  public:
   // Helper to construct and inject the infobar
   static void Create(infobars::ContentInfoBarManager* infobar_manager) {
-    infobar_manager->AddInfoBar(
-        CreateConfirmInfoBar(std::make_unique<TestInfoBarDelegate>()));
+    infobar_manager->AddInfoBar(CreateConfirmInfoBar(
+        ConfirmInfoBarCreationAllowlist::GetPassKeyForTesting(),
+        std::make_unique<TestInfoBarDelegate>()));
   }
 
   TestInfoBarDelegate() = default;
@@ -221,18 +223,13 @@ IN_PROC_BROWSER_TEST_F(BraveBrowserViewTest, LayoutWithVerticalTabTest) {
       BraveBrowserView::ShouldUseBraveWebViewRoundedCornersForContents(
           browser());
 
-  // With rounded corners, we need
-  // distance(tabs::kMarginForVerticalTabContainers) between vertical tab and
-  // contents. Each side has half of it as a margin.
-  const int contents_margin =
-      rounded_corners ? (tabs::kMarginForVerticalTabContainers / 2) : 0;
   const int top_contents_separator_height = rounded_corners ? 0 : 1;
 
+  // The vertical tab strip owns the gap between itself and the contents
+  // through its own padding, so the contents reserves no margin on that side
+  // and starts exactly where the infobar and bookmark bar do.
   auto contents_area_origin = [&]() {
-    return gfx::Point(
-        browser_view()->contents_container()->bounds().origin().x() -
-            contents_margin,
-        browser_view()->contents_container()->bounds().origin().y());
+    return browser_view()->contents_container()->bounds().origin();
   };
 
 #if !BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)

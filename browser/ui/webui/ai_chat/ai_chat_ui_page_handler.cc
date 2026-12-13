@@ -61,6 +61,7 @@
 #include "services/data_decoder/public/mojom/image_decoder.mojom.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/l10n/l10n_util.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/webui/web_ui_util.h"
 #include "ui/gfx/codec/png_codec.h"
@@ -246,8 +247,8 @@ AIChatUIPageHandler::AIChatUIPageHandler(
       ai_chat_metrics_->RecordSidebarUsage();
     }
 #endif  // !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_IOS)
-    active_chat_tab_helper_ =
-        ai_chat::AIChatTabHelper::FromWebContents(chat_context_web_contents);
+    active_chat_tab_helper_ = ai_chat::AIChatTabHelper::From(
+        tabs::TabInterface::MaybeGetFromContents(chat_context_web_contents));
 
     associated_content_delegate_observation_.Observe(
         &active_chat_tab_helper_->web_contents_content());
@@ -459,7 +460,8 @@ void AIChatUIPageHandler::OpenWorkspaceFile(const GURL& workspace_url,
   // From the side panel, the current tab is the one the panel is alongside.
   if (active_chat_tab_helper_) {
     active_chat_tab_helper_->GetWebContents().OpenURL(
-        {*file_url, content::Referrer(), WindowOpenDisposition::kCurrentTab,
+        {*file_url, content::Referrer(),
+         ui::mojom::WindowOpenDisposition::kCurrentTab,
          ui::PAGE_TRANSITION_LINK, false},
         /*navigation_handle_callback=*/{});
     return;
@@ -509,7 +511,7 @@ void AIChatUIPageHandler::OpenConversationFullPage(
 
   NavigateParams params(profile_, ConversationUrl(conversation_uuid),
                         ui::PAGE_TRANSITION_TYPED);
-  params.disposition = WindowOpenDisposition::kNewForegroundTab;
+  params.disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
   params.referrer = content::Referrer();
   Navigate(&params);
 
@@ -547,12 +549,13 @@ void AIChatUIPageHandler::OpenURL(const GURL& url) {
 void AIChatUIPageHandler::OpenURLInNewTab(const GURL& url) {
 #if BUILDFLAG(IS_ANDROID)
   owner_web_contents_->OpenURL(
-      {url, content::Referrer(), WindowOpenDisposition::kNewForegroundTab,
+      {url, content::Referrer(),
+       ui::mojom::WindowOpenDisposition::kNewForegroundTab,
        ui::PAGE_TRANSITION_LINK, false},
       /*navigation_handle_callback=*/{});
 #else
   NavigateParams params(profile_, url, ui::PAGE_TRANSITION_LINK);
-  params.disposition = WindowOpenDisposition::kNewForegroundTab;
+  params.disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
   params.referrer = content::Referrer();
   Navigate(&params);
 #endif  // !BUILDFLAG(IS_ANDROID)
@@ -613,8 +616,8 @@ void AIChatUIPageHandler::OnTabStripModelChanged(
 
   auto* new_contents = selection.new_contents.get();
   if (new_contents) {
-    auto* active_chat_tab_helper =
-        ai_chat::AIChatTabHelper::FromWebContents(new_contents);
+    auto* active_chat_tab_helper = ai_chat::AIChatTabHelper::From(
+        tabs::TabInterface::MaybeGetFromContents(new_contents));
     if (active_chat_tab_helper) {
       active_chat_tab_helper_ = active_chat_tab_helper;
       associated_content_delegate_observation_.Observe(
@@ -632,6 +635,13 @@ void AIChatUIPageHandler::OnTabStripModelChanged(
   NotifyNewDefaultConversation();
 }
 #endif
+
+void AIChatUIPageHandler::OnDestroyed(AssociatedContentDelegate* delegate) {
+  // The content is owned by the tab helper, which is destroyed before its
+  // contents when the tab closes or its contents is replaced.
+  associated_content_delegate_observation_.Reset();
+  active_chat_tab_helper_ = nullptr;
+}
 
 void AIChatUIPageHandler::OnNewPage(AssociatedContentDelegate* delegate) {
   if (!features::IsAIChatGlobalSidePanelEverywhereEnabled() ||
@@ -739,8 +749,8 @@ void AIChatUIPageHandler::AssociateTab(mojom::TabDataPtr mojom_tab,
       contents, base::BindOnce(
                     [](const std::string& conversation_uuid,
                        content::WebContents* contents) {
-                      auto* tab_helper =
-                          ai_chat::AIChatTabHelper::FromWebContents(contents);
+                      auto* tab_helper = ai_chat::AIChatTabHelper::From(
+                          tabs::TabInterface::MaybeGetFromContents(contents));
                       if (!tab_helper) {
                         return;
                       }

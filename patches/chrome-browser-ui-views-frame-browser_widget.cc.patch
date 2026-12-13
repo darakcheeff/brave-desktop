@@ -1,0 +1,13 @@
+diff --git a/chrome/browser/ui/views/frame/browser_widget.cc b/chrome/browser/ui/views/frame/browser_widget.cc
+index e99957329518a0cb5fd6b3dd15b94e046630b9d5..02d816fb3cbcc8fa3403c74beb1d61b806bdf003 100644
+--- a/chrome/browser/ui/views/frame/browser_widget.cc
++++ b/chrome/browser/ui/views/frame/browser_widget.cc
+@@ -466,7 +466,7 @@ ui::MenuModel* BrowserWidget::GetSystemMenuModel() {
+   // TODO(b/271137301): Refactor this class to remove chromeos specific code to
+   // subclasses.
+   if (!menu_model_builder_.get()) {
+-    menu_model_builder_ = std::make_unique<SystemMenuModelBuilder>(
++    menu_model_builder_ = std::make_unique<BraveSystemMenuModelBuilder>(
+         browser_view_, browser_view_->browser());
+   }
+   menu_model_builder_->Init();

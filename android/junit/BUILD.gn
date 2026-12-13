@@ -63,6 +63,7 @@ if (is_android) {
       "src/org/chromium/chrome/browser/toolbar/BraveToolbarLongPressMenuHandlerUnitTest.java",
       "src/org/chromium/chrome/browser/toolbar/BraveToolbarManagerUnitTest.java",
       "src/org/chromium/chrome/browser/toolbar/adaptive/settings/BraveAdaptiveToolbarSettingsFragmentTest.java",
+      "src/org/chromium/chrome/browser/toolbar/bottom/BottomToolbarBookmarksMenuTest.java",
       "src/org/chromium/chrome/browser/toolbar/bottom/BottomToolbarConfigurationTest.java",
       "src/org/chromium/chrome/browser/toolbar/bottom/BraveBottomControlsMediatorTest.java",
       "src/org/chromium/chrome/browser/toolbar/top/BraveTabSwitcherActionMenuCoordinatorTest.java",
@@ -92,8 +93,8 @@ if (is_android) {
   }
 
   robolectric_library(
-      "brave_junit_tests_org.chromium.chrome.browser.undo_tab_close_snackbar") {
-    sources = [ "src/org/chromium/chrome/browser/undo_tab_close_snackbar/BraveUndoBarControllerTest.java" ]
+      "brave_junit_tests_org.chromium.chrome.browser.tab_ui.undo_tab_close_snackbar") {
+    sources = [ "src/org/chromium/chrome/browser/tab_ui/undo_tab_close_snackbar/BraveUndoBarControllerTest.java" ]
 
     deps = [
       "//base:base_java",
@@ -102,6 +103,8 @@ if (is_android) {
       "//chrome/android:chrome_java",
       "//chrome/android/junit:chrome_junit_tests_helper",
       "//chrome/browser/preferences:java",
+      "//chrome/browser/tab:java",
+      "//chrome/browser/tab_ui/android:java",
       "//chrome/browser/tabmodel:java",
       "//chrome/browser/ui/messages/android:java",
     ]
@@ -157,14 +160,27 @@ if (is_android) {
     sources = [
       "src/org/chromium/chrome/browser/BraveIntentHandlerUnitTest.java",
       "src/org/chromium/chrome/browser/BravePwaShortcutIconHelperTest.java",
+      "src/org/chromium/components/webapps/BraveAppInstallMenuHandlerTest.java",
     ]
 
-    deps = [ "//chrome/android/junit:chrome_junit_tests_helper" ]
+    deps = [
+      "//base:unowned_user_data_java",
+      "//chrome/android:chrome_java",
+      "//chrome/android/junit:chrome_junit_tests_helper",
+      "//chrome/browser/tab:java",
+      "//components/browser_ui/bottomsheet/android:java",
+      "//components/webapps/browser/android:java",
+      "//content/public/android:content_java",
+      "//ui/android:ui_no_recycler_view_java",
+      "//url:gurl_java",
+      "//url:gurl_junit_test_support",
+    ]
   }
 
   robolectric_library(
       "brave_junit_tests_org.chromium.chrome.browser.settings") {
     sources = [
+      "src/org/chromium/chrome/browser/settings/BraveMainPreferencesHomepageTest.java",
       "src/org/chromium/chrome/browser/settings/BravePreferenceFragmentNamesTest.java",
       "src/org/chromium/chrome/browser/settings/BraveSearchEngineUtilsTest.java",
       "src/org/chromium/chrome/browser/settings/BraveSettingsActivityTest.java",
@@ -173,13 +189,20 @@ if (is_android) {
     ]
 
     deps = [
+      "//base:base_java",
+      "//base:base_junit_test_support",
       "//brave/android/java/org/chromium/chrome/browser/search_engines:java",
       "//brave/browser/custom_search_engines/android:java",
       "//brave/components/browser_ui/settings/android:java",
+      "//chrome/android:chrome_java",
       "//chrome/android/junit:chrome_junit_tests_helper",
+      "//chrome/browser/flags:java",
+      "//chrome/browser/preferences:java",
       "//chrome/browser/safe_browsing/android:java",
+      "//chrome/browser/ui/android/toolbar:java",
       "//components/browser_ui/settings/android:java",
       "//components/browser_ui/site_settings/android:java",
+      "//ui/android:ui_no_recycler_view_java",
     ]
   }
 
@@ -210,6 +233,7 @@ if (is_android) {
     resources_package = "org.chromium.chrome.browser.ntp"
     sources = [
       "src/org/chromium/chrome/browser/ntp/BraveNewTabTakeoverInfobarTest.java",
+      "src/org/chromium/chrome/browser/ntp/BraveNtpAdapterTopSitesToggleTest.java",
       "src/org/chromium/chrome/browser/ntp/BraveNtpTopSitesModeUnitTest.java",
       "src/org/chromium/chrome/browser/ntp/NewTabTakeoverSafeAreaReporterTest.java",
     ]
@@ -218,6 +242,8 @@ if (is_android) {
       "//brave/browser/android/preferences:pref_names_java",
       "//brave/browser/ntp_customization:java",
       "//brave/browser/ui/android/ntp_widgets:java",
+      "//brave/components/brave_news/common:mojom_java",
+      "//brave/third_party/android_deps:com_github_bumptech_glide_java",
       "//chrome/android:chrome_java",
       "//chrome/android/junit:chrome_junit_tests_helper",
       "//chrome/browser/tab:java",
@@ -247,7 +273,9 @@ if (is_android) {
   robolectric_library(
       "brave_junit_tests_org.chromium.chrome.browser.suggestions.tile") {
     sources = [
+      "src/org/chromium/chrome/browser/suggestions/tile/BraveTileInteractionDelegateImplTest.java",
       "src/org/chromium/chrome/browser/suggestions/tile/BraveTileViewTest.java",
+      "src/org/chromium/chrome/browser/suggestions/tile/TileRendererTest.java",
     ]
     deps = [
       "//brave/browser/ui/android/ntp_widgets:java",
@@ -269,7 +297,10 @@ if (is_android) {
   }
 
   robolectric_library("brave_junit_tests_org.chromium.chrome.browser.ui") {
-    sources = [ "src/org/chromium/chrome/browser/ui/system/BraveStatusBarColorControllerUnitTest.java" ]
+    sources = [
+      "src/org/chromium/chrome/browser/ui/BraveExclusiveAccessNoticeTest.java",
+      "src/org/chromium/chrome/browser/ui/system/BraveStatusBarColorControllerUnitTest.java",
+    ]
 
     deps = [
       "//chrome/android/junit:chrome_junit_tests_helper",
@@ -299,6 +330,7 @@ if (is_android) {
     deps = [
       "//chrome/android/junit:chrome_junit_tests_helper",
       "//chrome/browser/ui/android/omnibox:java",
+      "//chrome/browser/ui/android/theme:java",
     ]
   }
 

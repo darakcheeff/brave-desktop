@@ -36,6 +36,7 @@ source_set("brave_education") {
 
   deps = [
     "//brave/browser/resources/brave_education:resources",
+    "//brave/browser/ui/webui:brave_webui_source",
     "//brave/browser/ui/webui/brave_browser_command",
     "//brave/components/brave_rewards/core/buildflags",
     "//brave/components/brave_vpn/common/buildflags",
@@ -73,7 +74,10 @@ source_set("brave_education") {
 source_set("browser_tests") {
   testonly = true
 
-  sources = [ "brave_education_page_ui_browsertest.cc" ]
+  sources = [
+    "brave_education_page_ui_browsertest.cc",
+    "brave_education_page_ui_mocha_browsertest.cc",
+  ]
 
   deps = [
     ":brave_education",

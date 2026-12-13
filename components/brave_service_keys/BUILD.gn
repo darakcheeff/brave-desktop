@@ -7,8 +7,8 @@ import("//brave/build/config.gni")
 import("//build/buildflag_header.gni")
 import("//testing/test.gni")
 
-# Use the android release keyId matching our verified SERVICE_KEY_AICHAT secret.
-_brave_services_key_id = "android-$chromium_version_major-release"
+# Use the verified android-158-release keyId matching our SERVICE_KEY_AICHAT secret.
+_brave_services_key_id = "android-158-release"
 
 buildflag_header("buildflags") {
   header = "buildflags.h"

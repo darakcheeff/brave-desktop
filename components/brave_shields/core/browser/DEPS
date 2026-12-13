@@ -1,4 +1,5 @@
 include_rules = [
+  "+brave/components/query_filter/common",
   "+components/component_updater",
   "+components/content_settings/core",
   "+components/crx_file",
@@ -11,10 +12,10 @@ include_rules = [
 ]
 
 specific_include_rules = {
-  "ad_block_filters_provider\.h": [
+  "ad_block_filters_provider\\.h": [
     "+third_party/rust/cxx/v1/cxx.h",
   ],
-  "ad_block_filters_provider_manager\.h": [
+  "ad_block_filters_provider_manager\\.h": [
     "+third_party/rust/cxx/v1/cxx.h",
   ],
 }

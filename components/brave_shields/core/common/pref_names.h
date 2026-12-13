@@ -65,6 +65,15 @@ inline constexpr char kShieldsScriptletStorage[] =
 inline constexpr char kShieldsSyncCustomScriptlets[] =
     "brave.sync.shields_custom_scriptlets";
 
+inline constexpr char kAdsBlocked[] = "brave.stats.ads_blocked";
+// We no longer update this pref, but we keep it around for now because it's
+// added to kAdsBlocked when being displayed.
+inline constexpr char kTrackersBlocked[] = "brave.stats.trackers_blocked";
+inline constexpr char kJavascriptBlocked[] = "brave.stats.javascript_blocked";
+inline constexpr char kHttpsUpgradesStat[] = "brave.stats.https_upgrades";
+inline constexpr char kFingerprintingBlocked[] =
+    "brave.stats.fingerprinting_blocked";
+
 }  // namespace prefs
 }  // namespace brave_shields
 

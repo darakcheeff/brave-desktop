@@ -1,0 +1,14 @@
+diff --git a/chrome/browser/autocomplete/chrome_autocomplete_provider_client.h b/chrome/browser/autocomplete/chrome_autocomplete_provider_client.h
+index b04a4f4e18d005cb0ce73194bf2efb83b5eeae63..c3263fca8986d81ccbcc10b0113098d4049abf34 100644
+--- a/chrome/browser/autocomplete/chrome_autocomplete_provider_client.h
++++ b/chrome/browser/autocomplete/chrome_autocomplete_provider_client.h
+@@ -173,6 +173,9 @@ class ChromeAutocompleteProviderClient : public AutocompleteProviderClient {
+     storage_partition_ = storage_partition;
+   }
+ 
++  brave_history_embeddings::HistoryEmbeddingsSearch*
++  GetBraveHistoryEmbeddingsSearch() override;
++
+  private:
+   raw_ptr<Profile> profile_;
+   // Callback to get the current WebContents. In the context of the Omnibox, it

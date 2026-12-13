@@ -1,8 +1,8 @@
 diff --git a/chrome/app_shim/app_shim_controller.mm b/chrome/app_shim/app_shim_controller.mm
-index 1d787b0d6c9d66cbcdb6ec69b50b3f442821ba7f..3259de820dd1e0e21bd7f4a6ba3485c9b21d5528 100644
+index 3eafee1f840318b6a75273ad521b5c59629ea58b..1e7cde77b2ebf0922443f06a5d85f539fdd97f33 100644
 --- a/chrome/app_shim/app_shim_controller.mm
 +++ b/chrome/app_shim/app_shim_controller.mm
-@@ -644,6 +644,7 @@ mojo::PlatformChannelEndpoint AppShimController::ConnectToBrowser(
+@@ -666,6 +666,7 @@ mojo::PlatformChannelEndpoint AppShimController::ConnectToBrowser(
  
  void AppShimController::SendBootstrapOnShimConnected(
      mojo::PlatformChannelEndpoint endpoint) {

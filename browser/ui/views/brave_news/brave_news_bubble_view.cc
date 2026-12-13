@@ -22,6 +22,7 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "components/grit/brave_components_strings.h"
+#include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/page_navigator.h"
@@ -31,6 +32,7 @@
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/mojom/dialog_button.mojom.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/gfx/font.h"
 #include "ui/gfx/font_list.h"
@@ -106,9 +108,10 @@ BraveNewsBubbleView::BraveNewsBubbleView(views::View* action_view,
   subtitle_label_->SetProperty(views::kMarginsKey,
                                gfx::Insets::TLBR(0, 0, 16, 0));
 
+  auto* tab_helper = BraveNewsTabHelper::From(
+      tabs::TabInterface::MaybeGetFromContents(contents));
   feeds_container_ = AddChildView(std::make_unique<BraveNewsFeedsContainerView>(
-      BraveNewsTabHelper::FromWebContents(contents)->GetAvailableFeedUrls(),
-      contents));
+      tab_helper->GetAvailableFeedUrls(), contents));
 
   SetLayoutManager(std::make_unique<views::FlexLayout>())
       ->SetOrientation(views::LayoutOrientation::kVertical)
@@ -143,7 +146,7 @@ void BraveNewsBubbleView::OpenManageFeeds() {
   auto* browser =
       GlobalBrowserCollection::GetInstance()->FindBrowserWithTab(contents_);
   browser->OpenGURL(GURL("brave://newtab/?openSettings=BraveNews"),
-                    WindowOpenDisposition::kNewForegroundTab);
+                    ui::mojom::WindowOpenDisposition::kNewForegroundTab);
 }
 
 void BraveNewsBubbleView::OnWidgetDestroyed(views::Widget*) {

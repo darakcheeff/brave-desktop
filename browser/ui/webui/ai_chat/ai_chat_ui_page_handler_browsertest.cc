@@ -36,6 +36,7 @@
 #include "chrome/test/base/ui_test_utils.h"
 #endif
 #include "brave/components/ai_chat/content/browser/ai_chat_tab_helper.h"
+#include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/url_constants.h"
@@ -46,6 +47,7 @@
 #include "net/dns/mock_host_resolver.h"
 #include "pdf/buildflags.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "url/url_constants.h"
 
 namespace ai_chat {
@@ -509,7 +511,7 @@ IN_PROC_BROWSER_TEST_F(AIChatGlobalSidePanelPageHandlerBrowserTest,
   // URL and skip observation — the subsequent navigation then goes unnoticed.
   GURL url2 = https_server_.GetURL("b.test", "/simple.html");
   ui_test_utils::NavigateToURLWithDisposition(
-      browser(), url2, WindowOpenDisposition::kNewBackgroundTab,
+      browser(), url2, ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
       ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP);
   ASSERT_EQ(tab_strip->count(), 2);
   // Explicitly wait for the background tab to finish loading.
@@ -582,7 +584,7 @@ IN_PROC_BROWSER_TEST_F(AIChatGlobalSidePanelPageHandlerBrowserTest,
   // as in TabSwitchNotifiesFrontend.
   ui_test_utils::NavigateToURLWithDisposition(
       browser(), GURL("chrome://version"),
-      WindowOpenDisposition::kNewBackgroundTab,
+      ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
       ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP);
   ASSERT_EQ(tab_strip->count(), 2);
   content::WaitForLoadStop(tab_strip->GetWebContentsAt(1));
@@ -714,7 +716,8 @@ IN_PROC_BROWSER_TEST_F(AIChatUIPageHandlerTabPanelBrowserTest,
   OpenNewTab();
   auto* tab_contents = web_contents();
   ASSERT_TRUE(tab_contents);
-  auto* tab_helper = AIChatTabHelper::FromWebContents(tab_contents);
+  auto* tab_helper = AIChatTabHelper::From(
+      tabs::TabInterface::MaybeGetFromContents(tab_contents));
   ASSERT_TRUE(tab_helper);
 
   // Mimic the context menu flow: get or create a conversation tied to the
@@ -789,7 +792,8 @@ IN_PROC_BROWSER_TEST_F(
   OpenNewTab();
   auto* tab_contents = web_contents();
   ASSERT_TRUE(tab_contents);
-  auto* tab_helper = AIChatTabHelper::FromWebContents(tab_contents);
+  auto* tab_helper = AIChatTabHelper::From(
+      tabs::TabInterface::MaybeGetFromContents(tab_contents));
   ASSERT_TRUE(tab_helper);
 
   // Pre-create a conversation tied to the tab. With the flag disabled,

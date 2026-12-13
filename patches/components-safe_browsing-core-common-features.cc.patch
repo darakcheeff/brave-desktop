@@ -1,8 +1,8 @@
 diff --git a/components/safe_browsing/core/common/features.cc b/components/safe_browsing/core/common/features.cc
-index 68e7ef2500771da9a7e4ce031fb3a1e1f5a6dc4f..10041673e4c7966ad899014a65ba82998109b064 100644
+index e82d4e504c28c977c79759b66204b9809fbd8837..44e26d1bb6e1416bd4a64eac1a443213a3a08b14 100644
 --- a/components/safe_browsing/core/common/features.cc
 +++ b/components/safe_browsing/core/common/features.cc
-@@ -41,7 +41,7 @@ BASE_FEATURE(kAdSamplerTriggerFeature,
+@@ -42,7 +42,7 @@ BASE_FEATURE(kAdSamplerTriggerFeature,
  BASE_FEATURE(kAddWarningShownTSToClientSafeBrowsingReport,
               base::FEATURE_ENABLED_BY_DEFAULT);
  
@@ -11,7 +11,7 @@ index 68e7ef2500771da9a7e4ce031fb3a1e1f5a6dc4f..10041673e4c7966ad899014a65ba8299
               base::FEATURE_DISABLED_BY_DEFAULT);
  
  BASE_FEATURE(kAutoRevokeSuspiciousNotification,
-@@ -73,12 +73,9 @@ constexpr base::FeatureParam<std::string> kClientSideDetectionBypassTiersList{
+@@ -74,12 +74,9 @@ constexpr base::FeatureParam<std::string> kClientSideDetectionBypassTiersList{
      &kClientSideDetectionBypassTiers, "ClientSideDetectionBypassTiersList",
      /*default_value=*/""};
  
@@ -25,7 +25,7 @@ index 68e7ef2500771da9a7e4ce031fb3a1e1f5a6dc4f..10041673e4c7966ad899014a65ba8299
  constexpr base::FeatureParam<double> kCsdClipboardCopyApiHCAcceptanceRate{
      &kClientSideDetectionClipboardCopyApi, "HCAcceptanceRate",
      /*default_value=*/1.0};
-@@ -376,9 +373,9 @@ constexpr base::FeatureParam<double>
+@@ -401,9 +398,9 @@ constexpr base::FeatureParam<double>
  BASE_FEATURE(kGlobalCacheListForGatingNotificationProtections,
               base::FEATURE_ENABLED_BY_DEFAULT);
  
@@ -37,7 +37,7 @@ index 68e7ef2500771da9a7e4ce031fb3a1e1f5a6dc4f..10041673e4c7966ad899014a65ba8299
  
  BASE_FEATURE(kGooglePlayProtectReducesWarnings,
               "SafeBrowsingGooglePlayProtectReducesWarnings",
-@@ -464,7 +461,7 @@ BASE_FEATURE_PARAM(bool,
+@@ -492,7 +489,7 @@ BASE_FEATURE_PARAM(bool,
  
  BASE_FEATURE(kNoticeQueueForEsb, base::FEATURE_ENABLED_BY_DEFAULT);
  

@@ -1,0 +1,27 @@
+diff --git a/net/dns/host_resolver_manager.cc b/net/dns/host_resolver_manager.cc
+index f848fce78743e93f519b3a133ed7ac4326df4582..e9f2e40cafa733725945b998d904dd9296b5f033 100644
+--- a/net/dns/host_resolver_manager.cc
++++ b/net/dns/host_resolver_manager.cc
+@@ -989,6 +989,11 @@ HostCache::Entry HostResolverManager::ResolveLocally(
+     }
+   }
+ 
++  if (IsOnionHostnameResolutionBlocked(job_key.resolve_context.get(),
++                                       job_key.host.GetHostname())) {
++    return HostCache::Entry(ERR_NAME_NOT_RESOLVED,
++                            HostCache::Entry::SOURCE_UNKNOWN);
++  }
+   return HostCache::Entry(ERR_DNS_CACHE_MISS, HostCache::Entry::SOURCE_UNKNOWN);
+ }
+ 
+@@ -1154,6 +1159,10 @@ void HostResolverManager::StartBootstrapFollowup(
+     JobKey key,
+     HostCache* host_cache,
+     const NetLogWithSource& source_net_log) {
++  if (IsOnionHostnameResolutionBlocked(key.resolve_context.get(),
++                                       key.host.GetHostname())) {
++    return;
++  }
+   DCHECK_EQ(SecureDnsMode::kOff, key.secure_dns_mode);
+   DCHECK(host_cache);
+ 
