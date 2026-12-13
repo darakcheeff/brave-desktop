@@ -178,8 +178,9 @@ jobs:
             BRAVE_SERVICES_KEY="${{ secrets.BRAVE_SERVICES_KEY }}" \
             SERVICE_KEY_AICHAT="${{ secrets.SERVICE_KEY_AICHAT }}" \
             OUT_DIR="$OUT_DIR" node --input-type=module -e "
-              import config from './build/commands/lib/config.ts';
+              import config, { Config, setConfigInstance } from './build/commands/lib/config.ts';
               import util from './build/commands/lib/util.ts';
+              setConfigInstance(Config.load());
               config.buildConfig = '${{ inputs.build_type }}';
               config.update({
                 target_os: 'linux',
@@ -478,8 +479,9 @@ jobs:
             BRAVE_SERVICES_KEY="${{ secrets.BRAVE_SERVICES_KEY }}" \
             SERVICE_KEY_AICHAT="${{ secrets.SERVICE_KEY_AICHAT }}" \
             OUT_DIR="$OUT_DIR" node --input-type=module -e "
-              import config from './build/commands/lib/config.ts';
+              import config, { Config, setConfigInstance } from './build/commands/lib/config.ts';
               import util from './build/commands/lib/util.ts';
+              setConfigInstance(Config.load());
               config.buildConfig = '${{ inputs.build_type }}';
               config.update({
                 target_os: 'win',
