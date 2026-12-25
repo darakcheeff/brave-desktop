@@ -125,7 +125,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          CHECKPOINT_TAG="desktop-linux-x64-checkpoint-v1.101.63"
+          CHECKPOINT_TAG="desktop-linux-x64-checkpoint-v1.101.68"
           OUT_DIR="$GITHUB_WORKSPACE/src/out/${{ inputs.build_type }}"
           mkdir -p "$OUT_DIR"
 
@@ -384,13 +384,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG="v-desktop-linux-x64-1.101.63-$(date +'%Y%m%d%H%M')"
+          TAG="v-desktop-linux-x64-1.101.68-$(date +'%Y%m%d%H%M')"
 
           gh release create "$TAG" dist/* \
-            --title "Brave Desktop Linux x64 1.101.63" \
+            --title "Brave Desktop Linux x64 1.101.68" \
             --prerelease \
             --latest=false \
-            --notes "Custom Brave Desktop Linux x64 build (v1.101.63 / Chromium 159) with Shields Sync, Extensions Pinning, Native MCP Server, Stealth CDP, and Leo AI."
+            --notes "Custom Brave Desktop Linux x64 build (v1.101.68 / Chromium 159) with Shields Sync, Extensions Pinning, Native MCP Server, Stealth CDP, and Leo AI."
 
       - name: Save Release Checkpoint (on incomplete or timeout)
         if: (always() || cancelled()) && steps.package.outputs.dist_exists != 'true'
@@ -399,7 +399,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           OUT_DIR="$GITHUB_WORKSPACE/src/out/${{ inputs.build_type }}"
-          CHECKPOINT_TAG="desktop-linux-x64-checkpoint-v1.101.63"
+          CHECKPOINT_TAG="desktop-linux-x64-checkpoint-v1.101.68"
 
           if [ -d "$OUT_DIR" ] && ( [ -f "$OUT_DIR/.ninja_log" ] || [ -f "$OUT_DIR/build.ninja" ] ); then
             echo "Streaming checkpoint archive from $OUT_DIR..."
@@ -457,7 +457,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          CHECKPOINT_TAG="desktop-windows-x64-checkpoint-v1.101.63"
+          CHECKPOINT_TAG="desktop-windows-x64-checkpoint-v1.101.68"
           OUT_DIR="$GITHUB_WORKSPACE/src/out/${{ inputs.build_type }}"
           mkdir -p "$OUT_DIR"
           if [ "${{ inputs.clean_checkpoint }}" != "true" ] && gh release view "$CHECKPOINT_TAG" >/dev/null 2>&1; then
