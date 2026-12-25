@@ -39,7 +39,12 @@
 #include "services/network/public/cpp/is_potentially_trustworthy.h"
 
 #if BUILDFLAG(IS_LINUX)
+#include "base/environment.h"
+#include "base/files/file_enumerator.h"
+#include "base/files/file_util.h"
 #include "base/linux_util.h"
+#include "base/strings/string_split.h"
+#include "base/strings/string_util.h"
 #endif
 
 #if BUILDFLAG(IS_ANDROID)
@@ -63,6 +68,69 @@ std::string GetUpdateURLHost() {
   }
   return BUILDFLAG(UPDATER_DEV_ENDPOINT);
 }
+
+#if BUILDFLAG(IS_LINUX)
+// Detect AMD GPU via DRM sysfs without spinning up GL/Vulkan.
+bool HasAmdDrmGpu() {
+  base::FileEnumerator enumerator(base::FilePath("/sys/class/drm"),
+                                  /*recursive=*/false,
+                                  base::FileEnumerator::DIRECTORIES,
+                                  "renderD*");
+  for (base::FilePath path = enumerator.Next(); !path.empty();
+       path = enumerator.Next()) {
+    std::string vendor;
+    if (base::ReadFileToString(path.Append("device").Append("vendor"),
+                               &vendor)) {
+      base::TrimWhitespaceASCII(vendor, base::TRIM_ALL, &vendor);
+      if (base::EqualsCaseInsensitiveASCII(vendor, "0x1002")) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+bool IsX11Session(const base::CommandLine& command_line) {
+  if (command_line.HasSwitch("ozone-platform")) {
+    return command_line.GetSwitchValueASCII("ozone-platform") == "x11";
+  }
+  auto env = base::Environment::Create();
+  std::string session_type =
+      env->GetVar("XDG_SESSION_TYPE").value_or(std::string());
+  return base::EqualsCaseInsensitiveASCII(session_type, "x11");
+}
+
+bool HasFeatureInSwitch(const base::CommandLine& command_line,
+                        const char* switch_name,
+                        std::string_view feature_name) {
+  if (!command_line.HasSwitch(switch_name)) {
+    return false;
+  }
+  const std::string val = command_line.GetSwitchValueASCII(switch_name);
+  for (std::string_view token : base::SplitStringPiece(
+           val, ",", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
+    if (token == feature_name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void AppendFeatureSwitch(base::CommandLine* command_line,
+                         const char* switch_name,
+                         std::string_view feature_name) {
+  if (HasFeatureInSwitch(*command_line, switch_name, feature_name)) {
+    return;
+  }
+  std::string val = command_line->GetSwitchValueASCII(switch_name);
+  if (!val.empty()) {
+    val.push_back(',');
+  }
+  val.append(feature_name);
+  command_line->RemoveSwitch(switch_name);
+  command_line->AppendSwitchASCII(switch_name, val);
+}
+#endif  // BUILDFLAG(IS_LINUX)
 
 }  // namespace
 
@@ -131,9 +199,22 @@ void BraveMainDelegate::AppendCommandLineOptions() {
   command_line->AppendSwitchASCII(switches::kLsoUrl, kDummyUrl);
 
 #if BUILDFLAG(IS_LINUX)
-  // Keep GPU acceleration recoverable after transient Mesa/driver resets
-  // without forcing a specific ANGLE backend (let brave://flags choose GL/Vulkan).
+  // Keep GPU acceleration recoverable after transient Mesa/driver resets.
   command_line->AppendSwitch("disable-gpu-process-crash-limit");
+
+  // Auto-detect AMD + X11: enable Vulkan + VA-API video decode, while keeping
+  // DefaultANGLEVulkan disabled to avoid VK_ERROR_INVALID_DRM_FORMAT_MODIFIER
+  // breaking WebGL (e.g. 2GIS) on RADV + X11. Never override explicit user flags.
+  if (HasAmdDrmGpu() && IsX11Session(*command_line) &&
+      !command_line->HasSwitch("use-angle") &&
+      !HasFeatureInSwitch(*command_line, "enable-features",
+                          "DefaultANGLEVulkan") &&
+      !HasFeatureInSwitch(*command_line, "disable-features",
+                          "DefaultANGLEVulkan")) {
+    AppendFeatureSwitch(command_line, "enable-features", "Vulkan");
+    AppendFeatureSwitch(command_line, "enable-features", "VaapiVideoDecoder");
+    AppendFeatureSwitch(command_line, "disable-features", "DefaultANGLEVulkan");
+  }
 #endif
 
   variations::AppendBraveCommandLineOptions(*command_line);
